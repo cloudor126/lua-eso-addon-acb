@@ -143,6 +143,7 @@ end
 
 -- queries ----------------------------------------------------------------------
 function H.ctrl(name) return C.registry[name] end
+function H.has(name) return C.registry[name] ~= nil end
 function H.hidden(name)
   local c = assert(H.ctrl(name), "no control " .. name)
   return c:IsControlHidden()

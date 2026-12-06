@@ -878,23 +878,46 @@ local function buildEditor()
   end)
   slider:SetHandler("OnMouseDown", function() l.editorHold(1) end)
   slider:SetHandler("OnSliderReleased", function() l.editorHold(-1) end)
-  local valueLabel = label("AlphaValue", 334, 176, 60)
-  -- numeric box (LAM's recipe; CreateControlFromVirtual exists on WindowManager only)
+  -- numeric box (LAM's recipe; CreateControlFromVirtual exists on WindowManager only). It is the
+  -- single value display: it follows the slider live and takes typed values (owner: no extra label).
   local valueBg = WINDOW_MANAGER:CreateControlFromVirtual("$(parent)AlphaValueBG", box, "ZO_EditBackdrop")
-  valueBg:SetDimensions(56, 24)
-  valueBg:SetAnchor(TOPLEFT, box, TOPLEFT, 124, 204)
-  hint("ValueHint", 190, 208, 200, t("Type 0-100 and press Enter"))
+  valueBg:SetDimensions(64, 24)
+  valueBg:SetAnchor(TOPLEFT, box, TOPLEFT, 334, 174)
+  hint("ValueHint", 334, 202, 200, t("Type 0-100 and press Enter"))
   local edit = WINDOW_MANAGER:CreateControlFromVirtual("$(parent)AlphaValueBox", valueBg, "ZO_DefaultEditForBackdrop")
   edit:SetMaxInputChars(3)
-  edit:SetHandler("OnFocusGained", function() l.editorHold(1) end)
-  edit:SetHandler("OnFocusLost", function() l.editorHold(-1) end)
+  edit:SetHandler("OnFocusGained", function() l.editorHold(1); if l.editor then l.editor.editFocused = true end end)
+  edit:SetHandler("OnFocusLost", function()
+    if l.editor then l.editor.editFocused = false end
+    l.editorHold(-1)
+  end)
   edit:SetHandler("OnEnter", function(self)
     l.setAlphaFromText(self:GetText())
     self:LoseFocus()
   end)
-  l.editor = { root = root, box = box, title = title, swatch = swatch, hex = hex, slider = slider,
-    valueLabel = valueLabel, edit = edit, hold = 0, blockId = nil, drag = nil }
-  return l.editor
+  ---@class acb.editorDrag
+  ---@field sx number
+  ---@field sy number
+  ---@field x number
+  ---@field y number
+
+  ---@class acb.editor
+  ---@field root any
+  ---@field box any
+  ---@field title any
+  ---@field swatch any
+  ---@field hex any
+  ---@field slider any
+  ---@field edit any
+  ---@field hold number
+  ---@field blockId number?
+  ---@field drag acb.editorDrag?
+  ---@field editFocused boolean
+  ---@type acb.editor
+  local editor = { root = root, box = box, title = title, swatch = swatch, hex = hex, slider = slider,
+    edit = edit, hold = 0, blockId = nil, drag = nil, editFocused = false }
+  l.editor = editor
+  return editor
 end
 
 ---Move the window by dragging its blank area (owner): same skeleton as the block drag - OnUpdate
@@ -905,7 +928,9 @@ l.editorDragStart = function()
   if not e or e.drag then return end
   local mx, my = GetUIMousePosition()
   local s = GuiRoot:GetScale()
-  e.drag = { sx = mx, sy = my, x = e.root:GetLeft() / s, y = e.root:GetTop() / s }
+  ---@type acb.editorDrag
+  local drag = { sx = mx, sy = my, x = e.root:GetLeft() / s, y = e.root:GetTop() / s }
+  e.drag = drag
   l.editorHold(1)
   e.box:SetHandler("OnUpdate", l.editorDragUpdate)
 end
@@ -963,11 +988,11 @@ l.refreshEditor = function(b, syncInputs)
   e.swatch:SetCenterColor(b.r, b.g, b.b, 1)
   e.hex:SetText(hexOf(b))
   local p = pctOf(b.a)
-  e.valueLabel:SetText(p .. "%")
+  if not e.editFocused then e.edit:SetText(tostring(p)) end -- live while the slider moves; typed text is left alone
   if syncInputs then
     e.slider:SetValue(p) -- software: the handler ignores it
-    e.edit:SetText(tostring(p))
   end
+  if e.editFocused and syncInputs then e.edit:SetText(tostring(p)) end
 end
 
 ---@type fun(value: number)  -- slider, 0..100, live
