@@ -222,15 +222,19 @@ H.test("startup line once; /acb and /acb help print the help block", function()
   H.showScene("inventory"); H.showScene("hud"); H.showScene("hudui"); H.showScene("hud")
   H.expect.eq(#chat, 1, "startup line is not repeated")
   H.slash("/acb", "")
-  H.expect.eq(#chat, 6, "help block is 5 lines")
+  H.expect.eq(#chat, 7, "help block is 6 lines")
   H.expect.truthy(chat[2]:find("|cFFA500[AddCustomBackdrops]|r |cFFFFFFv1.0 - commands:|r", 1, true), "header: orange tag + white: " .. chat[2])
-  for i, cmd in ipairs({ "/acb add", "/acb list", "/acb delete <n>", "/acb help" }) do
+  for i, cmd in ipairs({ "/acb add", "/acb list", "/acb delete <n>", "/acb help", "/acb debug" }) do
     local row = chat[2 + i]
     H.expect.truthy(row:sub(1, #("    |cFFFFFF" .. cmd)) == "    |cFFFFFF" .. cmd, "untagged row, white command: " .. row)
     H.expect.truthy(row:find("|r  |cC8C8C8", 1, true), "grey description: " .. row)
   end
   H.slash("/acb", "help")
-  H.expect.eq(#chat, 11, "help again on /acb help")
+  H.expect.eq(#chat, 13, "help again on /acb help")
+  H.slash("/acb", "debug")
+  local n = #chat
+  H.expect.truthy(chat[n - 1]:find("container 0/0/0  wrapper 0/0/0  surface 0/0/0  handle 0/0/0", 1, true), "debug: our triples: " .. chat[n - 1])
+  H.expect.truthy(chat[n]:find("ACBContainer is #1", 1, true), "debug: container index: " .. chat[n])
   H.slash("/acb", "bogus")
   H.expect.truthy(chat[12]:find("Unknown command: bogus", 1, true), "unknown command still shows the usage")
 end)

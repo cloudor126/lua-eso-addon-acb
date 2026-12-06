@@ -312,6 +312,15 @@ local function createContainer()
   l.container = c
 end
 
+---1-based index of the container among GuiRoot's named children (diagnostics).
+---@type fun(): number
+l.containerIndex = function()
+  for i = 1, GuiRoot:GetNumChildren() do
+    if GuiRoot:GetChild(i) == l.container then return i end
+  end
+  return -1
+end
+
 --========================================
 --        5. scene gating
 --========================================
@@ -829,6 +838,30 @@ local function printHelp()
   helpRow("/acb list", t("list all blocks (click a # to make that block pulse)"))
   helpRow("/acb delete <n>", t("delete block #n (n as shown by /acb list)"))
   helpRow("/acb help", t("show this help"))
+  helpRow("/acb debug", t("diagnostics: draw triples and GuiRoot order"))
+end
+
+---Diagnostics: our draw triples, then every named GuiRoot child that matters here (ours, LUI's
+---frames, the world map / minimap, the chat) with its index and triple. One line each, easy to copy.
+---@type fun()
+local function printDebug()
+  local function tri(c) return string.format("%d/%d/%d", c:GetDrawLayer(), c:GetDrawTier(), c:GetDrawLevel()) end
+  local view = l.views[l.blocks()[1] and l.blocks()[1].id or -1]
+  if view then
+    printLine(string.format("container %s  wrapper %s  surface %s  handle %s", tri(l.container), tri(view), tri(view.backdrop), tri(view.handle)))
+  else
+    printLine(string.format("container %s  (no block to inspect)", tri(l.container)))
+  end
+  printLine(string.format("GuiRoot: %d named children; ACBContainer is #%d", GuiRoot:GetNumChildren(), l.containerIndex()))
+  for i = 1, GuiRoot:GetNumChildren() do
+    local c = GuiRoot:GetChild(i)
+    if c then
+      local n = c:GetName()
+      if n:find("ACB") or n:find("LUIE") or n:find("WorldMap") or n:find("Chat") or n:find("Votan") then
+        printRow(white(string.format("#%d %s %s", i, n, tri(c))))
+      end
+    end
+  end
 end
 
 ---Delete by id from anywhere (slash command, tool button): model + view + chat reply.
@@ -888,6 +921,8 @@ l.onSlash = function(args)
   end
   if cmd == "" or cmd == "help" then
     printHelp()
+  elseif cmd == "debug" then
+    printDebug()
   elseif cmd == "add" then
     local b = l.newBlock()
     l.blocks()[#l.blocks() + 1] = b
