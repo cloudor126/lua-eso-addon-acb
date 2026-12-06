@@ -162,14 +162,18 @@ H.test("clone button: same colour and size, 50 px right and down (overlap allowe
   H.fire(CONT .. "Block2HandleClone", "OnMouseUp", 1, true)
   local l5, t5 = pos(5); H.expect.eq(l5, 800, "from #2: its first target (700,500) is #3's, so (750,550) is #4's -> (800,600)"); H.expect.eq(t5, 600)
   H.expect.eq(#H.sv().blocks, 5, "five blocks: a diagonal row")
-  -- near the edge: a clone whose left edge would pass the 20 px line is shifted back so 20 px stay visible
-  local c6 = H.sv().blocks[5]
-  ACB.layout.setRect(c6, 1860, 1000, 2160, 1200, W, Hh); ACB.applyBlock(c6)
+  -- near the edge: a clone that would not fit entirely on screen is NOT made (owner: no piling at the edge)
+  local c5 = H.sv().blocks[5]
+  ACB.layout.setRect(c5, 1860, 1000, 2160, 1200, W, Hh); ACB.applyBlock(c5)
   H.fire(CONT .. "Block5HandleClone", "OnMouseUp", 1, true)
-  local l6, t6, r6, b6 = rect(CONT .. "Block6")
-  H.expect.eq(l6, W - 20, "clamped: 20 px of the clone stay on screen"); H.expect.eq(r6, W + 280)
-  H.expect.eq(t6, 1050, "vertical: untouched (still visible)"); H.expect.eq(b6, 1250)
-  H.expect.eq(#H.sv().blocks, 6, "six blocks")
+  H.expect.eq(#H.sv().blocks, 5, "no clone: (1910,1050)-(2210,1250) is off-screen")
+  H.expect.falsy(H.ctrl(CONT .. "Block6"), "no view created")
+  H.expect.truthy(H.chat()[#H.chat()]:find("No room to clone block #5", 1, true), "reply explains why")
+  -- but a block whose clone fits is cloned normally
+  ACB.layout.setRect(c5, 1500, 800, 1800, 1000, W, Hh); ACB.applyBlock(c5)
+  H.fire(CONT .. "Block5HandleClone", "OnMouseUp", 1, true)
+  H.expect.eq(#H.sv().blocks, 6, "fits entirely: cloned")
+  local l6, t6 = pos(6); H.expect.eq(l6, 1550); H.expect.eq(t6, 850)
 end)
 
 H.test("hit-zone math (zoneAt/cursorFor stay available for the one-off checks after a drag)", function()

@@ -833,7 +833,8 @@ end
 
 ---Clone by id (tool button): same colour and size, placed CFG.cloneOffset px right and down from the
 ---source (overlapping is allowed), cascading further down-right while an existing block occupies the
----exact target rect (owner: click five times, get a diagonal row), clamped to the screen, saved, shown.
+---exact target rect (owner: click five times, get a diagonal row). If that rect is not entirely on
+---screen there is no clone at all (owner: never pile up at the edge) - just a chat reply.
 ---@type fun(id: number): boolean
 l.cloneBlock = function(id)
   local src = l.findBlock(id)
@@ -856,7 +857,10 @@ l.cloneBlock = function(id)
     if not occupied then break end
     r = { l = r.l + o, t = r.t + o, r = r.r + o, b = r.b + o }
   end
-  r = m.handle.clamp(r, rootW, rootH)
+  if r.l < 0 or r.t < 0 or r.r > rootW or r.b > rootH then
+    printLine(string.format(t("No room to clone block #%d to its lower right; not cloned"), id))
+    return false
+  end
   l.setRect(b, r.l, r.t, r.r, r.b, rootW, rootH)
   l.blocks()[#l.blocks() + 1] = b
   l.applyBlock(b)

@@ -160,7 +160,8 @@ S5 首跑（owner）：`S5 armed` 有输出，enter/exit 全无——色块已�
   小且偏下，盒子 34 并上移 3 px 使图形对齐，像素测量），克隆 = `Buttons/plus_{up,over,down}`。悬浮提示用 `InformationTooltip`（ZOS 惯用法
   `InitializeTooltip(InformationTooltip, ctrl, TOPRIGHT, -10, 0, TOPLEFT)`，出现在按钮左侧）。**双击平移区（含色块）= 齿轮**：ZOS XML 元素
   `<OnMouseDoubleClick>`，Lua 里 `SetHandler("OnMouseDoubleClick", fn(self, button))`。
-- **克隆**：同色同大小，放在源色块右下各 50 px（owner）；目标位若已有**完全重合**的色块则再往右下推一节，直到空位（连点几次排成斜线），再套屏内夹取，保存并显示。
+- **克隆**：同色同大小，放在源色块右下各 50 px（owner）；目标位若已有**完全重合**的色块则再往右下推一节，直到空位（连点几次排成斜线）；
+  推出的目标若**有任何部分出屏则不克隆**（owner：不堆在边上），只回一行聊天说明。
 - **编辑窗口（P4，owner 决定：颜色与透明度合并一处）**：准模态小窗，出现在色块右上角齿轮旁（上方优先，放不下则下方，
   出屏往左收），**不居中**——居中会盖住色块，滑条的实时预览就看不见。内容：色板（点击 → `COLOR_PICKER:Show`，确认时生效）+
   透明度滑条（自建 `CT_SLIDER`，拖动实时）+ 关闭 X；全屏透明点击捕捉层，点窗外即关。
