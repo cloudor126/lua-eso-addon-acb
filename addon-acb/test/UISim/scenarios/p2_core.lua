@@ -253,11 +253,21 @@ H.test("list lines carry a clickable [#id] link; clicking pulses that block; off
   H.expect.eq(H.playingCount(), 0, "nothing playing")
   H.expect.eq(H.fireLink(link, 1), true, "click handled")
   H.expect.eq(H.playingCount(), 1, "one pulse playing")
+  -- the beat: scale + alpha together, opaque at the top, back to the saved opacity (owner)
+  local tl = ACB and nil
+  for t in pairs(require("mock.engine").playingTimelines) do tl = t end
+  H.expect.eq(tl:GetNumAnimations(), 4, "one beat = scale+alpha up, scale+alpha down")
+  H.expect.eq(bd.centerColor[4], 1, "colour alpha parked at 1 during the pulse")
+  H.expect.near(bd:GetAlpha(), 0.8, 1e-9, "control alpha carries the opacity at the start")
+  local a1, a2 = tl:GetAnimation(0), tl:GetAnimation(1)
+  H.expect.eq(a1.endScale, 1.12, "grows"); H.expect.near(a2.endAlpha, 1, 1e-9, "and turns fully opaque")
   H.fireLink(link, 1) -- the chat fires clicked AND mouse-up for one click: a restart, not a stack
   H.expect.eq(H.playingCount(), 1, "restarted, not stacked")
-  H.tick(20) -- 2000 ms > 3 x 420 ms
+  H.tick(10) -- 1000 ms > one 420 ms beat
   H.expect.eq(H.playingCount(), 0, "pulse finished")
   H.expect.near(bd:GetScale(), 1, 1e-9, "scale back to 1")
+  H.expect.near(bd.centerColor[4], 0.8, 1e-9, "colour alpha back from the SV")
+  H.expect.near(bd:GetAlpha(), 1, 1e-9, "control alpha back to 1")
   -- a block that drifted off-screen: flagged, and still pulseable (it is the rescue case)
   setRect(H.sv().blocks[1], -500, 100, -200, 400)
   H.slash("/acb", "list")

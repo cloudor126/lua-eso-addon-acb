@@ -253,12 +253,15 @@ l.applyBlock = function(b)
   bd:SetDimensions(b.w, b.h)
   bd:SetCenterColor(b.r, b.g, b.b, b.a)
   bd:SetEdgeColor(b.r, b.g, b.b, b.a)
+  bd:SetAlpha(1) -- opacity lives in the colour; the control alpha is only the pulse's lever
   c.blockId = b.id
 end
 
----Identification pulse for the /acb list links: ONE heartbeat beat of the colour surface, scaled
----about its centre. Restarting while playing just restarts (the chat fires two link events per click).
-local PULSE_SCALE, PULSE_BEAT_MS, PULSE_BEATS = 1.12, 420, 1 -- owner: one beat, not three
+---Identification pulse for the /acb list links: one heartbeat beat of the colour surface - it grows
+---and becomes fully opaque, then shrinks back to the saved opacity (owner). Scale is about the
+---centre (the surface is centred on its wrapper); opacity is driven through the CONTROL alpha while
+---the colour's own alpha is parked at 1, so the control alpha can represent the real opacity.
+local PULSE_SCALE, PULSE_BEAT_MS = 1.12, 420
 l.pulses = {} -- block id -> timeline
 
 ---@type fun(b: acb.block)
@@ -269,19 +272,22 @@ l.pulse = function(b)
   if tl and tl:IsPlaying() then tl:Stop() end
   tl = ANIMATION_MANAGER:CreateTimeline()
   local bd = view.backdrop
+  bd:SetCenterColor(b.r, b.g, b.b, 1)
+  bd:SetEdgeColor(b.r, b.g, b.b, 1)
+  bd:SetAlpha(b.a)
   local upMs = math.floor(PULSE_BEAT_MS * 0.3)
-  for i = 0, PULSE_BEATS - 1 do
-    local t0 = i * PULSE_BEAT_MS
-    local up = tl:InsertAnimation(ANIMATION_SCALE, bd, t0)
-    up:SetDuration(upMs)
-    up:SetScaleValues(1, PULSE_SCALE)
-    up:SetEasingFunction(ZO_EaseOutQuadratic)
-    local down = tl:InsertAnimation(ANIMATION_SCALE, bd, t0 + upMs)
-    down:SetDuration(PULSE_BEAT_MS - upMs)
-    down:SetScaleValues(PULSE_SCALE, 1)
-    down:SetEasingFunction(ZO_EaseInQuadratic)
+  local function beat(kind, t0, dur, from, to, easing)
+    local a = tl:InsertAnimation(kind, bd, t0)
+    a:SetDuration(dur)
+    if kind == ANIMATION_SCALE then a:SetScaleValues(from, to) else a:SetAlphaValues(from, to) end
+    a:SetEasingFunction(easing)
   end
+  beat(ANIMATION_SCALE, 0, upMs, 1, PULSE_SCALE, ZO_EaseOutQuadratic)
+  beat(ANIMATION_ALPHA, 0, upMs, b.a, 1, ZO_EaseOutQuadratic)
+  beat(ANIMATION_SCALE, upMs, PULSE_BEAT_MS - upMs, PULSE_SCALE, 1, ZO_EaseInQuadratic)
+  beat(ANIMATION_ALPHA, upMs, PULSE_BEAT_MS - upMs, 1, b.a, ZO_EaseInQuadratic)
   tl:SetPlaybackType(ANIMATION_PLAYBACK_ONE_SHOT)
+  tl:SetHandler("OnStop", function() l.applyBlock(b) end) -- colour alpha back from the SV, control alpha 1
   l.pulses[b.id] = tl
   tl:PlayFromStart()
 end
