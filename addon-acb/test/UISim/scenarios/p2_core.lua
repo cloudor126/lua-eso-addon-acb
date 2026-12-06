@@ -166,21 +166,61 @@ H.test("persistence: blocks survive a reload with their geometry and colour", fu
   H.expect.falsy(H.hidden(CONT .. "Block1"), "restored view visible")
 end)
 
-H.test("startup line is NOT printed on PLAYER_ACTIVATED itself (chat containers do not exist yet)", function()
-  H.reset({ noHud = true })
-  H.expect.eq(#H.chat(), 0, "nothing printed before the hud scene is shown")
-  H.showScene("hud")
-  H.expect.eq(#H.chat(), 1, "printed once hud is SHOWN")
+H.test("startup line prints one frame after PLAYER_ACTIVATED (not in the event), once, regardless of scenes", function()
+  H.reset({ ticks = 0, noHud = true }) -- no scene show inside reset, so no frame has passed yet
+  H.expect.eq(#H.chat(), 0, "not inside the PLAYER_ACTIVATED dispatch")
+  H.tick(1)
+  H.expect.eq(#H.chat(), 1, "next frame")
+  local chat = H.chat()
+  H.expect.truthy(chat[1]:find("|cFFFF00[AddCustomBackdrops]|r |cFFFFFFAdd Custom Backdrops by |c00C000@Cloudor[PC_NA]|r |cFFFFFFv1.0 loaded. Type /acb for help.|r", 1, true), "startup line, LUIE style: " .. chat[1])
+  H.fireEvent(EVENT_PLAYER_ACTIVATED) -- every zone load fires it again
+  H.showScene("inventory"); H.showScene("hud"); H.showScene("hudui"); H.showScene("hud")
+  H.tick(3)
+  H.expect.eq(#chat, 1, "never repeated")
+end)
+
+H.test("fresh client start (hud already SHOWN before the addon loads): the line still prints once", function()
+  H.reset({ freshStart = true, ticks = 0 })
+  H.expect.eq(#H.chat(), 0, "not before the next frame")
+  H.tick(1)
+  H.expect.eq(#H.chat(), 1, "printed one frame after PLAYER_ACTIVATED")
+  H.showScene("hudui"); H.showScene("hud")
+  H.expect.eq(#H.chat(), 1, "never repeated")
+end)
+
+H.test("anchor semantics as the engine measured them (2026-12-06): implicit centring, later anchor decides", function()
+  H.reset({ w = 2560, h = 1369 })
+  local function probe(name, setAnchors)
+    local p = GuiRoot:CreateControl(name, CT_BACKDROP)
+    p:SetDimensions(100, 100)
+    setAnchors(p)
+    return p:resolveRect().l, p:resolveRect().t
+  end
+  -- experiment 5 in-game: LEFT -200 then TOP 600 -> x centred (1230), y 600
+  local l, t = probe("ACBProbeA", function(p) p:SetAnchor(LEFT, GuiRoot, LEFT, -200, 0); p:SetAnchor(TOP, GuiRoot, TOP, 0, 600) end)
+  H.expect.eq(l, 1230, "LEFT then TOP: x centred (later anchor's implicit centring wins)"); H.expect.eq(t, 600, "y explicit")
+  -- the fix: one combined point, both offsets verbatim
+  l, t = probe("ACBProbeB", function(p) p:SetAnchor(TOPLEFT, GuiRoot, TOPLEFT, -200, 600) end)
+  H.expect.eq(l, -200, "TOPLEFT combined: x explicit"); H.expect.eq(t, 600, "y explicit")
+  -- single-axis alone: other axis centred (ZOS idiom)
+  l, t = probe("ACBProbeC", function(p) p:SetAnchor(RIGHT, GuiRoot, RIGHT, -40, 0) end)
+  H.expect.eq(l, 2560 - 40 - 100, "RIGHT alone: x explicit"); H.expect.eq(t, 1369 / 2 - 50, "y centred")
+  -- order swapped (PREDICTION of the mock's model, to be confirmed in-game): TOP then LEFT -> LEFT wins x
+  l, t = probe("ACBProbeD", function(p) p:SetAnchor(TOP, GuiRoot, TOP, 0, 600); p:SetAnchor(LEFT, GuiRoot, LEFT, -200, 0) end)
+  H.expect.eq(l, -200, "TOP then LEFT: x explicit (prediction)"); H.expect.eq(t, 1369 / 2 - 50, "y centred (prediction)")
+  -- a fill still stretches
+  l, t = probe("ACBProbeE", function(p) p:SetAnchor(TOPLEFT, GuiRoot, TOPLEFT, 10, 20); p:SetAnchor(BOTTOMRIGHT, GuiRoot, BOTTOMRIGHT, -10, -20) end)
+  H.expect.eq(l, 10, "fill left"); H.expect.eq(t, 20, "fill top")
+  local r = H.ctrl("ACBProbeE"):resolveRect(); H.expect.eq(r.r, 2550, "fill right"); H.expect.eq(r.b, 1349, "fill bottom")
 end)
 
 H.test("startup line once; /acb and /acb help print the help block", function()
   H.reset()
   local chat = H.chat()
-  H.expect.eq(#chat, 1, "one chat line after hud is shown")
-  H.expect.truthy(chat[1]:find("|cFFFF00[AddCustomBackdrops]|r |c00C000Add Custom Backdrops by Cloudor[PC_NA]|r |cFFFFFFv1.0 loaded. Type /acb for help.|r", 1, true), "startup line, LUIE style: " .. chat[1])
+  H.expect.eq(#chat, 1, "one chat line after load")
   H.fireEvent(EVENT_PLAYER_ACTIVATED) -- fires on every zone load and after /reloadui
   H.showScene("inventory"); H.showScene("hud"); H.showScene("hudui"); H.showScene("hud")
-  H.expect.eq(#chat, 1, "startup line is not repeated (one-shot CallWhen + guard)")
+  H.expect.eq(#chat, 1, "startup line is not repeated")
   H.slash("/acb", "")
   H.expect.eq(#chat, 6, "help block is 5 lines")
   H.expect.truthy(chat[2]:find("ACB 1.0 - Add Custom Backdrops", 1, true), "header: " .. chat[2])

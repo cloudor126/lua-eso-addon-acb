@@ -49,10 +49,11 @@ function H.reset(opts)
   E.controlRegistry = C.registry
   LINK_HANDLER.callbacks, CALLBACK_MANAGER.callbacks = {}, {} -- a reload starts with fresh callback registries
   S.reset()
+  if opts.freshStart then S.show("hud") end -- a fresh client start shows hud BEFORE the addons load
   H.loadAddon()
   E.fire(EVENT_ADD_ON_LOADED, H.ADDON)
   E.fire(EVENT_PLAYER_ACTIVATED)
-  if not opts.noHud then H.showScene("hud") end -- the loading screen gives way to the normal gameplay scene
+  if not opts.noHud and not opts.freshStart then H.showScene("hud") end -- /reloadui: loading gives way to hud
   H.tick(opts.ticks or 2)
 end
 

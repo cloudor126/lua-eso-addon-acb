@@ -150,6 +150,14 @@ S5 首跑（owner）：`S5 armed` 有输出，enter/exit 全无——色块已�
   待 owner 游戏内批量（观感/引擎事实）：① `/acb add` 后色块在聊天窗口等 HUD 之下；② `/script
   d(GuiRoot:GetChild(1):GetName())` 加载后与地图开关后都是 `ACBContainer`；③ 聚焦聊天框时色块不闪；
   ④ 地图/背包/Esc 菜单里隐藏，回来后显示；⑤ `/acb add|list|delete` 与 `/reloadui` 后保留；⑥ 改分辩率后位置跟随参考边。
+  批量结果（2026-12-06，owner 实测，2560×1369 根，scale 1）：①②③④⑥ 通过；⑤ 通过，list 整行改为链接 + 抬头；
+  ⓪ 加载提示：PLAYER_ACTIVATED 时打不出来（聊天容器尚未建，路由无队列）。照 LUIE 的做法（`ChatOutput:
+  OnChatSystemPlayerActivatedDeferred`）：PLAYER_ACTIVATED 后 `zo_callLater(…, 0)` 推一帧再打，flag 保证只打一次；
+  冷启动 / /reloadui / 换区同一条路径，不挂场景。
+  ⑦ 色块未出屏的根因（MEASURED，五个探针）：**ESO 每个锚点同时约束两轴**——点所在轴显式，另一轴隐式居中；两个
+  单轴锚点时后者覆盖前者，所以 `LEFT -500` 随后被 `TOP 100` 的隐式水平居中覆盖，x 恒为 1280-w/2。修法：每块一个
+  组合点锚点（`TOPLEFT/RIGHT/CENTER…`），两轴偏移原样给。模拟器 `resolveRect` 已按此语义重写并锁定实验数字。
+  待复测：⑦ 出屏脚本后色块不可见且 `/acb list` 标"在屏幕外"；⓪ 冷启动（非 /reloadui）也能看到加载提示。
 - **P3 衬底**：靠近显示/离开隐藏、拖拽、窗口式边角缩放（含最小尺寸）、工具按钮布局；
   模拟器场景：命中区判定、拖拽后的锚点重选、缩放四方向各自固定对边、保存时机。
 - **P4 编辑器 + 面板**：颜色/透明度弹窗（LAM 独立控件）、LAM 面板列表；模拟器场景：改色/改透明度

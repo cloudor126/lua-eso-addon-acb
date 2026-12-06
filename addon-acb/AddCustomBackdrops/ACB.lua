@@ -214,22 +214,16 @@ l.applyBlock = function(b)
   end
   c:SetDimensions(b.w, b.h)
   c:ClearAnchors()
-  -- one anchor per axis, each carrying its own offset. A CENTRE reference is expressed relative to
-  -- the container's centre point with the half-size folded into the offset, so it needs no root size.
-  if b.hRef == LEFT then
-    c:SetAnchor(LEFT, l.container, LEFT, b.hOff, 0)
-  elseif b.hRef == RIGHT then
-    c:SetAnchor(RIGHT, l.container, RIGHT, b.hOff, 0)
-  else
-    c:SetAnchor(LEFT, l.container, CENTER, b.hOff - b.w / 2, 0)
-  end
-  if b.vRef == TOP then
-    c:SetAnchor(TOP, l.container, TOP, 0, b.vOff)
-  elseif b.vRef == BOTTOM then
-    c:SetAnchor(BOTTOM, l.container, BOTTOM, 0, b.vOff)
-  else
-    c:SetAnchor(TOP, l.container, CENTER, 0, b.vOff - b.h / 2)
-  end
+  -- ONE combined-point anchor per block. MEASURED 2026-12-06: every ESO anchor constrains BOTH axes -
+  -- explicitly on the axes its point names, implicitly CENTRED on the others (ZOS relies on it:
+  -- thumb:SetAnchor(LEFT, color, LEFT, 4, 0) is vertically centred). Two single-axis anchors on one
+  -- control fight: the later one's implicit centring overrides the earlier one's edge (a LEFT -200 +
+  -- TOP 600 probe landed at x = centre). The combined point names both axes, so hOff/vOff apply
+  -- verbatim: edge offsets are to that edge, a CENTRE reference is the control's centre to the root's.
+  local point = (b.hRef == LEFT and LEFT or b.hRef == RIGHT and RIGHT or 0)
+    + (b.vRef == TOP and TOP or b.vRef == BOTTOM and BOTTOM or 0)
+  if point == 0 then point = CENTER end
+  c:SetAnchor(point, l.container, point, b.hOff, b.vOff)
   local bd = c.backdrop
   bd:SetDimensions(b.w, b.h)
   bd:SetCenterColor(b.r, b.g, b.b, b.a)
@@ -337,11 +331,24 @@ local function printLine(msg)
   printRaw(string.format("|cFFD7B4ACB|r %s", msg))
 end
 
----Startup line, LUIE style: yellow [tag], green "name by author[server]", white version + hint.
+---Startup line, LUIE style: yellow [tag], white "name by", green "@author[server]", white version + hint.
 ---@type fun(): string
 local function startupLine()
-  return "|cFFFF00[" .. NAME .. "]|r |c00C000Add Custom Backdrops by " .. AUTHOR
+  return "|cFFFF00[" .. NAME .. "]|r |cFFFFFFAdd Custom Backdrops by |c00C000@" .. AUTHOR
     .. "[PC_NA]|r |cFFFFFF" .. string.format(t("v%s loaded. Type /acb for help."), VERSION) .. "|r"
+end
+
+---@type fun()
+local function printStartup()
+  if l.startupPrinted then return end
+  l.startupPrinted = true
+  printRaw(startupLine())
+end
+
+---@type fun()
+local function onPlayerActivated()
+  EVENT_MANAGER:UnregisterForEvent(NAME, EVENT_PLAYER_ACTIVATED)
+  zo_callLater(printStartup, 0) -- next frame: after the chat system's own handler (see onLoaded)
 end
 
 local REF_NAME = { [LEFT] = "L", [RIGHT] = "R", [CENTER] = "C", [TOP] = "T", [BOTTOM] = "B" }
@@ -454,15 +461,14 @@ local function onLoaded(_, name)
   createContainer()
   registerSceneGating()
   l.rebuild()
-  -- One chat line so users learn the command. NOT on PLAYER_ACTIVATED: the chat system builds its
-  -- containers during that event (SharedChatSystem:InitializeSharedEvents -> TryLoadingSettings) and
-  -- the router drops a system message that arrives before they exist (MEASURED 2026-12-06: the line
-  -- never showed). The hud scene reaching SHOWN is after that, and CallWhen is one-shot.
-  SCENE_MANAGER:CallWhen("hud", SCENE_SHOWN, function()
-    if l.startupPrinted then return end
-    l.startupPrinted = true
-    printRaw(startupLine())
-  end)
+  -- One chat line so users learn the command. Printed ONE FRAME after PLAYER_ACTIVATED, never in the
+  -- event itself: the chat system creates its containers during its own PLAYER_ACTIVATED handler
+  -- (SharedChatSystem:InitializeSharedEvents -> TryLoadingSettings) and the router drops a system
+  -- message that arrives before they are registered (MEASURED 2026-12-06: the line never showed).
+  -- LUIE does exactly this (ChatOutput:OnChatSystemPlayerActivatedDeferred -> zo_callLater(..., 0)).
+  -- PLAYER_ACTIVATED fires after /reloadui, on a fresh client start and on every zone load alike;
+  -- the flag keeps it to one line.
+  EVENT_MANAGER:RegisterForEvent(NAME, EVENT_PLAYER_ACTIVATED, onPlayerActivated)
 end
 
 EVENT_MANAGER:RegisterForEvent(NAME, EVENT_ADD_ON_LOADED, onLoaded)

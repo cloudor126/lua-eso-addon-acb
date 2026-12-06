@@ -108,3 +108,13 @@ mirrors the engine (MEASURED): 1-based, and it never returns a nil-named child.
 - Scale semantics (measured in ADR, applies here too): child controls inherit the parent's
   scale; `GetDimensions/GetWidth/GetHeight` return scale-INCLUDED values; anchor offsets inside
   a scaled parent scale with it. Normalise with `dims / GetScale()` before mixing units.
+- Anchor semantics (MEASURED 2026-12-06, in-game probes): every `SetAnchor` constrains BOTH axes -
+  explicitly on the axes its point names, implicitly CENTRED on the others (ZOS idiom:
+  `thumb:SetAnchor(LEFT, color, LEFT, 4, 0)` is vertically centred). Two single-axis anchors on one
+  control fight: the later one's implicit centring overrides the earlier one's edge (a LEFT -200 +
+  TOP 600 probe landed at x = centre). Use ONE combined-point anchor per control (`TOPLEFT`, `RIGHT`,
+  `CENTER`, ...) with both offsets, or a fill pair (`TOPLEFT` + `BOTTOMRIGHT`). The simulator's
+  `resolveRect` models exactly this; `scenarios/p2_core.lua` locks it to the measured numbers.
+- Chat output timing: never print inside the PLAYER_ACTIVATED dispatch - the chat system creates
+  its containers in its own handler and the router drops earlier messages. Defer one frame with
+  `zo_callLater(fn, 0)` (LUIE: `ChatOutput:OnChatSystemPlayerActivatedDeferred`).

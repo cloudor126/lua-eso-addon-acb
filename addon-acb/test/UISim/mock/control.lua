@@ -120,27 +120,54 @@ function Control:resolveRect()
   local w, h
   if self.dims then w, h = self.dims[1] * sizeMult, self.dims[2] * sizeMult end
   local L, R, T, B, CX, CY
+  -- MEASURED 2026-12-06 (in-game probes): every anchor constrains BOTH axes - explicitly on the axes
+  -- its point names, implicitly CENTRED on the others (ZOS relies on it: thumb:SetAnchor(LEFT, ...)
+  -- is vertically centred). Per axis the latest anchor decides the mode: an edge constraint switches
+  -- to edge mode (min and max accumulate: TOPLEFT + BOTTOMRIGHT stretches), a centre constraint
+  -- switches to centre mode and discards earlier edges. So LEFT -200 followed by TOP 600 lands
+  -- horizontally centred - exactly what the engine did.
+  local xc, yc = {}, {}
   for _, a in ipairs(self.anchors) do
     local rel = a.relTo or parent
     if type(rel) ~= "table" then error(("SIM: control %s anchor relTo is %s (%s)"):format(tostring(self.name), type(rel), tostring(rel))) end
     local rr = rel and rel:resolveRect() or pr
     local rl, rt, rright, rb = (rr.l - pr.l) / ps, (rr.t - pr.t) / ps, (rr.r - pr.l) / ps, (rr.b - pr.t) / ps
     local sx, sy = pointX(a.relPoint, rl, rright) + a.ox, pointY(a.relPoint, rt, rb) + a.oy
-    if has(a.point, LEFT) then L = sx elseif has(a.point, RIGHT) then R = sx else CX = sx end
-    if has(a.point, TOP) then T = sy elseif has(a.point, BOTTOM) then B = sy else CY = sy end
+    if has(a.point, LEFT) then
+      if xc.mode ~= "edge" then xc = { mode = "edge" } end
+      xc.min = sx
+    elseif has(a.point, RIGHT) then
+      if xc.mode ~= "edge" then xc = { mode = "edge" } end
+      xc.max = sx
+    else
+      xc = { mode = "center", v = sx }
+    end
+    if has(a.point, TOP) then
+      if yc.mode ~= "edge" then yc = { mode = "edge" } end
+      yc.min = sy
+    elseif has(a.point, BOTTOM) then
+      if yc.mode ~= "edge" then yc = { mode = "edge" } end
+      yc.max = sy
+    else
+      yc = { mode = "center", v = sy }
+    end
   end
   local l, t
   w = w or 0
   h = h or 0
-  if L and R then l, w = L, R - L
-  elseif L then l = L
-  elseif R then l = R - w
-  elseif CX then l = CX - w / 2
+  if xc.mode == "edge" then
+    if xc.min and xc.max then l, w = xc.min, xc.max - xc.min
+    elseif xc.min then l = xc.min
+    elseif xc.max then l = xc.max - w
+    else l = 0 end
+  elseif xc.mode == "center" then l = xc.v - w / 2
   else l = 0 end
-  if T and B then t, h = T, B - T
-  elseif T then t = T
-  elseif B then t = B - h
-  elseif CY then t = CY - h / 2
+  if yc.mode == "edge" then
+    if yc.min and yc.max then t, h = yc.min, yc.max - yc.min
+    elseif yc.min then t = yc.min
+    elseif yc.max then t = yc.max - h
+    else t = 0 end
+  elseif yc.mode == "center" then t = yc.v - h / 2
   else t = 0 end
   local rect = { l = pr.l + l * ps, t = pr.t + t * ps, r = pr.l + (l + w) * ps, b = pr.t + (t + h) * ps,
     w = w * ps, h = h * ps }
