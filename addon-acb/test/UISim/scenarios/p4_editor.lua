@@ -31,11 +31,12 @@ H.test("editor: gear and double-click open it; title, swatch, hex, slider, value
   H.expect.eq(slider.orientation, ORIENTATION_HORIZONTAL, "the slider is horizontal (owner)")
   H.expect.truthy(H.ctrl("ACBEditBoxHint"):GetText():find("Drag the window", 1, true), "a hint line")
   -- hints never run past the window (owner: the first layout overflowed on the right)
-  local W_ = 420
+  local wl, wt, wr, wb = H.rect("ACBEdit")
   for _, h in ipairs({ "ACBEditBoxHint", "ACBEditBoxSwatchHint", "ACBEditBoxAlphaHint" }) do
     local hl, ht, hr, hb = H.rect(h)
-    H.expect.truthy(hr <= W_ - 30 + 0.01, h .. " right edge inside the window")
-    H.expect.truthy(hb <= 260, h .. " bottom inside the window")
+    H.expect.truthy(hr <= wr - 30 + 0.01, h .. " right edge inside the window (owner: the first layout overflowed)")
+    H.expect.truthy(hb <= wb - 10, h .. " bottom inside the window")
+    H.expect.truthy(hl >= wl + 30, h .. " left margin")
   end
   H.expect.eq(H.ctrl("ACBEditBoxColourLabel"):GetText(), "Colour"); H.expect.eq(H.ctrl("ACBEditBoxAlphaLabel"):GetText(), "Opacity")
   -- clicks inside never close it (the old catcher closed on any release that reached it)
