@@ -647,22 +647,19 @@ l.createZones = function(handle)
   strips("Band", 0, l.CFG.edge, 1) -- resize band, opaque
   strips("Ring", l.CFG.edge, l.CFG.edge, 0.35) -- move ring, semi-transparent, centre clear
   local size, gap = l.CFG.button, l.CFG.buttonGap
-  -- MEASURED 2026-12-06 (owner's screenshot, pixel-classified): at 28 px boxes the X art is ~17x19 with
-  -- its centre on the box centre, the gear art ~18x16 with its centre 2.5 px LOW. So the gear gets a 34
-  -- box (art height ~19 like the X) and is shifted up 3 px so the ART centres line up.
+  -- Buttons hang from the block's top edge: their BOTTOM sits CFG.margin - 2 below the handle's top,
+  -- i.e. 2 px above the block (owner: no overlap with the block). Bottom-aligned, the art centres of
+  -- the 28 px X (art centred) and the 34 px gear (art 3 px low - measured) land on the same line.
   local widths = { delete = size, clone = size, edit = 34 }
-  local artShiftY = { delete = 0, clone = 0, edit = -3 }
   local rights = {} -- right offsets from the handle's right edge, delete rightmost
-  local tops = {}
   local x = gap
   for _, name in ipairs({ "delete", "clone", "edit" }) do
     rights[name] = -x
-    tops[name] = gap - (widths[name] - size) / 2 + artShiftY[name]
     x = x + widths[name] + gap
   end
   local function place(btn, name)
     btn:SetDimensions(widths[name], widths[name])
-    btn:SetAnchor(TOPRIGHT, handle, TOPRIGHT, rights[name], tops[name])
+    btn:SetAnchor(BOTTOMRIGHT, handle, TOPRIGHT, rights[name], l.CFG.margin - 2)
     btn:SetMouseEnabled(true)
     btn:SetHandler("OnMouseEnter", l.onButtonEnter)
     btn:SetHandler("OnMouseExit", l.onButtonExit)

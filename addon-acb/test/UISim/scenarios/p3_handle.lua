@@ -92,12 +92,20 @@ H.test("tool buttons: gear (34) / plus (28) / X (28) along the handle's top edge
   H.expect.eq(right(del), hr - 4, "X 4 px inside the handle's right edge")
   H.expect.eq(right(clone), hr - 36, "plus left of X"); H.expect.eq(right(edit), hr - 68, "gear left of plus")
   local _, t = rect(del:GetName())
-  H.expect.eq(t, ht + 4, "X top 4 px inside the handle's top edge")
+  local _, _, _, delBottom = rect(del:GetName())
+  local _, blockTop, _, blockBottom = rect(CONT .. "Block1")
+  H.expect.eq(delBottom, blockTop - 2, "X bottom 2 px above the block (owner: no overlap)")
+  H.expect.eq(t, blockTop - 2 - 28, "X top: hangs from the block's top edge")
   local ew, eh = H.dims(edit:GetName())
   H.expect.eq(ew, 34, "gear box 34x34 (its art is smaller inside the texture - measured)"); H.expect.eq(eh, 34)
-  local ecx, ecy = H.ctrl(edit:GetName()):GetCenter(); local dcx, dcy = H.ctrl(del:GetName()):GetCenter()
-  H.expect.near(ecy, dcy - 3, 0.01, "gear box centre 3 px above the X's: their ART centres line up (measured)")
-  H.expect.near(dcx - ecx, 67, 0.01, "gear and X centres 67 px apart (plus in between)")
+  local _, _, _, editBottom = rect(edit:GetName())
+  H.expect.eq(editBottom, delBottom, "gear bottom-aligned with the X")
+  local _, et = rect(edit:GetName())
+  H.expect.eq(et, blockTop - 2 - 34, "gear top 34 above its bottom")
+  for _, c in ipairs({ del, edit, clone }) do
+    local _, ct, _, cb = rect(c:GetName())
+    H.expect.truthy(cb <= blockTop, c:GetName() .. " does not overlap the block")
+  end
   for _, c in ipairs({ del, edit, clone }) do
     local w, hh = H.dims(c:GetName())
     H.expect.truthy(w >= 28, "button width"); H.expect.truthy(hh >= 28, "button height")
@@ -228,8 +236,8 @@ H.test("hover is event driven: zone enter sets cursor + fade, exit inside the ha
   moveTo(Z("N"), Z("Pan"), 750, 392); H.expect.eq(H.cursor(), MOUSE_CURSOR_PAN, "back to pan in the inner ring (the reported stuck-cursor case)")
   moveTo(Z("Pan"), Z("E"), 920, 500); H.expect.eq(H.cursor(), MOUSE_CURSOR_RESIZE_EW, "east band cursor")
   -- onto the delete button (engine: E exit, button enter): shown, arrow cursor
-  local dl, dt = rect(H1 .. "Delete")
-  moveTo(Z("E"), H1 .. "Delete", dl + 12, dt + 12)
+  local dl, dt, dr, db = rect(H1 .. "Delete")
+  moveTo(Z("E"), H1 .. "Delete", (dl + dr) / 2, (dt + db) / 2)
   H.expect.near(h:GetAlpha(), 1, 1e-9, "handle stays while over a button")
   H.expect.eq(H.cursor(), MOUSE_CURSOR_DO_NOT_CARE, "the button owns the cursor")
   -- outside: hidden, cursor reset
