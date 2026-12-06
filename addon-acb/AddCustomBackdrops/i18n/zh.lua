@@ -21,3 +21,8 @@ put("No room to clone block #%d to its lower right; not cloned", "色块 #%d 右
 put("delete block #n (n as shown by /acb list)", "删除色块 #n（n 见 /acb list）")
 put("show this help", "显示本帮助")
 put("diagnostics: draw triples and GuiRoot order", "诊断：绘制三元组与 GuiRoot 顺序")
+put("Drag the window to move it; it hides when the mouse leaves", "可拖动窗口移动位置；鼠标离开后自动隐藏")
+put("Click the swatch to pick a colour", "点击色板打开取色器")
+put("Colour", "颜色")
+put("Opacity", "透明度")
+put("Type 0-100 and press Enter", "输入 0–100 后回车")

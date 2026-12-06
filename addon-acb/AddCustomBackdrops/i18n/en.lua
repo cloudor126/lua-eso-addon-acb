@@ -23,3 +23,8 @@ put("No room to clone block #%d to its lower right; not cloned", "No room to clo
 put("delete block #n (n as shown by /acb list)", "delete block #n (n as shown by /acb list)")
 put("show this help", "show this help")
 put("diagnostics: draw triples and GuiRoot order", "diagnostics: draw triples and GuiRoot order")
+put("Drag the window to move it; it hides when the mouse leaves", "Drag the window to move it; it hides when the mouse leaves")
+put("Click the swatch to pick a colour", "Click the swatch to pick a colour")
+put("Colour", "Colour")
+put("Opacity", "Opacity")
+put("Type 0-100 and press Enter", "Type 0-100 and press Enter")

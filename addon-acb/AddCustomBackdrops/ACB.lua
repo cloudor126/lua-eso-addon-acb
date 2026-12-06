@@ -792,7 +792,7 @@ m.editorTarget = function() return l.editorTarget end -- section 7 opens the win
 -- centred over a horizontalDivider.dds, labels ZoFontWinH4 in INTERFACE_TEXT_COLOR_SELECTED, the
 -- colour picker's swatch frame, slider frame and pip.
 local EDIT = "ACBEdit"
-local EDIT_W, EDIT_H = 420, 224
+local EDIT_W, EDIT_H = 420, 260
 
 local function hexOf(b)
   local function px(v) return math.floor(v * 255 + 0.5) end
@@ -816,12 +816,20 @@ local function buildEditor()
   box:SetCenterTexture("EsoUI/Art/Tooltips/UI-TooltipCenter.dds")
   box:SetMouseEnabled(true)
   box:SetHandler("OnMouseExit", function() l.editorHoverCheck() end)
-  local function label(name, x, y, w, font)
+  box:SetHandler("OnMouseDown", function(_, button) if button == 1 then l.editorDragStart() end end)
+  box:SetHandler("OnMouseUp", function(_, button) if button == 1 then l.editorDragStop() end end)
+  local function label(name, x, y, w, font, text)
     local c = box:CreateControl("$(parent)" .. name, CT_LABEL)
     c:SetFont(font or "ZoFontWinH4")
     c:SetColor(r, g, b, a)
     c:SetAnchor(TOPLEFT, box, TOPLEFT, x, y)
     c:SetDimensions(w or 100, 22)
+    if text then c:SetText(text) end
+    return c
+  end
+  local function hint(name, x, y, w, text) -- small, dim
+    local c = label(name, x, y, w, "ZoFontGame", text)
+    c:SetColor(0.7, 0.7, 0.7, 1)
     return c
   end
   local title = label("Title", 30, 14, EDIT_W - 60, "ZoFontWinH2") -- ZO_DialogTitle: centred, 15 px down
@@ -831,11 +839,12 @@ local function buildEditor()
   divider:SetTexture("EsoUI/Art/Miscellaneous/horizontalDivider.dds")
   divider:SetDimensions(EDIT_W - 60, 8)
   divider:SetAnchor(TOPLEFT, box, TOPLEFT, 30, 52)
+  hint("Hint", 30, 64, EDIT_W - 60, t("Drag the window to move it; it hides when the mouse leaves"))
   -- colour row: the picker's swatch (64x64 frame, colour fill inside) + hex text
-  label("ColourLabel", 30, 80, 80)
+  label("ColourLabel", 30, 100, 80, nil, t("Colour"))
   local swatch = box:CreateControl("$(parent)Swatch", CT_BACKDROP)
   swatch:SetDimensions(58, 56)
-  swatch:SetAnchor(TOPLEFT, box, TOPLEFT, 124, 74)
+  swatch:SetAnchor(TOPLEFT, box, TOPLEFT, 124, 92)
   swatch:SetEdgeColor(0, 0, 0, 0)
   swatch:SetMouseEnabled(true)
   swatch:SetHandler("OnMouseUp", function(_, button, upInside) if button == 1 and upInside then l.openPicker() end end)
@@ -844,18 +853,20 @@ local function buildEditor()
   frame:SetDimensions(64, 64)
   frame:SetAnchor(CENTER, swatch, CENTER, 0, 0)
   frame:SetMouseEnabled(false)
-  local hex = label("Hex", 206, 96, 120)
+  local hex = label("Hex", 206, 112, 120)
+  hint("SwatchHint", 206, 136, 200, t("Click the swatch to pick a colour"))
   -- opacity row: the picker's horizontal slider (frame texture + rotated pip), value label, numeric box
-  label("AlphaLabel", 30, 160, 80)
+  label("AlphaLabel", 30, 176, 80, nil, t("Opacity"))
   local sliderBg = box:CreateControl("$(parent)AlphaSliderBg", CT_TEXTURE)
   sliderBg:SetTexture("EsoUI/Art/Miscellaneous/colorPicker_sliderFrame.dds")
   sliderBg:SetTextureCoords(0, 0.6875, 0, 1)
   sliderBg:SetDimensions(200, 22)
-  sliderBg:SetAnchor(TOPLEFT, box, TOPLEFT, 124, 158)
+  sliderBg:SetAnchor(TOPLEFT, box, TOPLEFT, 124, 174)
   sliderBg:SetMouseEnabled(false)
   local slider = box:CreateControl("$(parent)AlphaSlider", CT_SLIDER)
+  slider:SetOrientation(ORIENTATION_HORIZONTAL) -- a CT_SLIDER defaults to vertical (owner: "纵横错了")
   slider:SetDimensions(200, 22)
-  slider:SetAnchor(TOPLEFT, box, TOPLEFT, 124, 158)
+  slider:SetAnchor(TOPLEFT, box, TOPLEFT, 124, 174)
   slider:SetThumbTexture("EsoUI/Art/Miscellaneous/colorPicker_slider_vertical.dds", nil, nil, 32, 16)
   slider:GetThumbTextureControl():SetTextureRotation(ZO_HALF_PI) -- the picker's pip is vertical art
   slider:SetMinMax(0, 100)
@@ -867,11 +878,12 @@ local function buildEditor()
   end)
   slider:SetHandler("OnMouseDown", function() l.editorHold(1) end)
   slider:SetHandler("OnSliderReleased", function() l.editorHold(-1) end)
-  local valueLabel = label("AlphaValue", 334, 160, 60)
+  local valueLabel = label("AlphaValue", 334, 176, 60)
   -- numeric box (LAM's recipe; CreateControlFromVirtual exists on WindowManager only)
   local valueBg = WINDOW_MANAGER:CreateControlFromVirtual("$(parent)AlphaValueBG", box, "ZO_EditBackdrop")
   valueBg:SetDimensions(56, 24)
-  valueBg:SetAnchor(TOPLEFT, box, TOPLEFT, 124, 186)
+  valueBg:SetAnchor(TOPLEFT, box, TOPLEFT, 124, 204)
+  hint("ValueHint", 190, 208, 200, t("Type 0-100 and press Enter"))
   local edit = WINDOW_MANAGER:CreateControlFromVirtual("$(parent)AlphaValueBox", valueBg, "ZO_DefaultEditForBackdrop")
   edit:SetMaxInputChars(3)
   edit:SetHandler("OnFocusGained", function() l.editorHold(1) end)
@@ -881,8 +893,47 @@ local function buildEditor()
     self:LoseFocus()
   end)
   l.editor = { root = root, box = box, title = title, swatch = swatch, hex = hex, slider = slider,
-    valueLabel = valueLabel, edit = edit, hold = 0, blockId = nil }
+    valueLabel = valueLabel, edit = edit, hold = 0, blockId = nil, drag = nil }
   return l.editor
+end
+
+---Move the window by dragging its blank area (owner): same skeleton as the block drag - OnUpdate
+---while the button is held, nothing saved.
+---@type fun()
+l.editorDragStart = function()
+  local e = l.editor
+  if not e or e.drag then return end
+  local mx, my = GetUIMousePosition()
+  local s = GuiRoot:GetScale()
+  e.drag = { sx = mx, sy = my, x = e.root:GetLeft() / s, y = e.root:GetTop() / s }
+  l.editorHold(1)
+  e.box:SetHandler("OnUpdate", l.editorDragUpdate)
+end
+
+---@type fun()
+l.editorDragUpdate = function()
+  local e = l.editor
+  if not e or not e.drag then
+    if e then e.box:SetHandler("OnUpdate", nil) end
+    return
+  end
+  local mx, my = GetUIMousePosition()
+  local x, y = e.drag.x + (mx - e.drag.sx), e.drag.y + (my - e.drag.sy)
+  local rootW, rootH = rootSize()
+  local w, h = EDIT_W, EDIT_H
+  x = zo_clamp(x, -w + 40, rootW - 40) -- keep a grabbable part on screen
+  y = zo_clamp(y, 0, rootH - 40)
+  e.root:ClearAnchors()
+  e.root:SetAnchor(TOPLEFT, GuiRoot, TOPLEFT, x, y)
+end
+
+---@type fun()
+l.editorDragStop = function()
+  local e = l.editor
+  if not e or not e.drag then return end -- a release without our press (children handle theirs)
+  e.drag = nil
+  e.box:SetHandler("OnUpdate", nil)
+  l.editorHold(-1)
 end
 
 ---Hide the editor unless a slider drag / the numeric box holds it, and only once the mouse is

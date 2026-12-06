@@ -248,6 +248,7 @@ function Control:GetThumbTextureControl() return self.thumb end
 function Control:SetTextureRotation() end
 function Control:SetCenterTexture(file) self.centerTexture = file end
 function Control:SetMinMax(lo, hi) self.min, self.max = lo, hi end
+function Control:SetOrientation(o) self.orientation = o end
 function Control:SetValueStep(step) self.step = step end
 function Control:SetValue(v)
   self.value = v
