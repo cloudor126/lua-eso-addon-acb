@@ -287,8 +287,12 @@ l.pulse = function(b)
   beat(ANIMATION_SCALE, upMs, PULSE_BEAT_MS - upMs, PULSE_SCALE, 1, ZO_EaseInQuadratic)
   beat(ANIMATION_ALPHA, upMs, PULSE_BEAT_MS - upMs, 1, b.a, ZO_EaseInQuadratic)
   tl:SetPlaybackType(ANIMATION_PLAYBACK_ONE_SHOT)
-  tl:SetHandler("OnStop", function() l.applyBlock(b) end) -- colour alpha back from the SV, control alpha 1
+  tl:SetHandler("OnStop", function()
+    l.applyBlock(b) -- colour alpha back from the SV, control alpha 1
+    l.hideHandleIfLeft(view.handle) -- the ring went up with the beat (owner: it is conspicuous); down unless the mouse is on it
+  end)
   l.pulses[b.id] = tl
+  l.showHandle(view.handle, true)
   tl:PlayFromStart()
 end
 
@@ -510,6 +514,15 @@ local function showHandle(handle, show)
   if show and handle:GetAlpha() == 1 then return end
   if not show and handle:GetAlpha() == 0 then return end
   tl:PlayFromStart()
+end
+l.showHandle = showHandle
+l.mouseInRect = mouseInRect
+
+---Hide the handle unless the mouse is over it (used when a highlight ends).
+---@type fun(handle: any)
+l.hideHandleIfLeft = function(handle)
+  local mx, my = GetUIMousePosition()
+  if not mouseInRect(handle, mx, my) then showHandle(handle, false) end
 end
 
 -- ESO has no per-move control event (esoui never uses OnMouseMove; DOCUMENTED by absence) and a
@@ -886,7 +899,7 @@ local function buildEditor()
   local hex = label("Hex", 296, 172, 120)
   hint("WheelHint", 100, 236, 200, t("Drag the wheel to pick, the vertical bar for brightness"))
   -- RGB numeric boxes (owner: type the values), 0-255 each, Enter (or leaving the box) applies
-  label("RGBLabel", 30, 272, 60, nil, "RGB")
+  label("RGBLabel", 30, 284, 60, nil, "RGB")
   local function numberBox(name, x, y, apply)
     local bg = WINDOW_MANAGER:CreateControlFromVirtual("$(parent)" .. name .. "BG", box, "ZO_EditBackdrop")
     bg:SetDimensions(44, 24)
@@ -912,9 +925,9 @@ local function buildEditor()
       if l.editor then local blk = l.findBlock(l.editor.blockId); if blk then l.refreshEditor(blk, true) end end
     end
   end
-  local rBox = numberBox("RBox", 100, 272, rgbApply(1))
-  local gBox = numberBox("GBox", 152, 272, rgbApply(2))
-  local bBox = numberBox("BBox", 204, 272, rgbApply(3))
+  local rBox = numberBox("RBox", 100, 284, rgbApply(1))
+  local gBox = numberBox("GBox", 152, 284, rgbApply(2))
+  local bBox = numberBox("BBox", 204, 284, rgbApply(3))
   -- opacity row: the picker's horizontal slider (gradient + frame + rotated pip), numeric box
   label("AlphaLabel", 30, 318, 80, nil, t("Opacity"))
   local alphaGrad = texture("AlphaGradient", nil, 124, 316, 200, 22) -- ZOS: color at 0 -> .85 alpha

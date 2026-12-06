@@ -49,6 +49,8 @@ H.test("editor: gear and double-click open it; title, swatch, hex, slider, value
   local _, wheelHintBottom = H.rect("ACBEditBoxWheelHint")
   local _, alphaLabelTop = H.rect("ACBEditBoxAlphaLabel")
   H.expect.truthy(wheelHintBottom <= alphaLabelTop, "wheel hint ends above the opacity row")
+  local _, rgbTop = H.rect("ACBEditBoxRBoxBGRBox")
+  H.expect.truthy(wheelHintBottom <= rgbTop, "wheel hint ends above the RGB boxes (owner: overlapped)")
   local _, topHintBottom = H.rect("ACBEditBoxHint"); local _, wheelTop = H.rect("ACBEditBoxWheel")
   H.expect.truthy(topHintBottom <= wheelTop, "the top hint (two lines in English) ends above the wheel")
   H.expect.eq(H.ctrl("ACBEditBoxColorLabel"):GetText(), "Color"); H.expect.eq(H.ctrl("ACBEditBoxAlphaLabel"):GetText(), "Opacity")
