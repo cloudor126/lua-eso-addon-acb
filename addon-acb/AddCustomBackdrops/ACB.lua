@@ -186,22 +186,35 @@ local function rootSize()
 end
 m.layout.rootSize = rootSize
 
+---Pin a control to the lowest draw triple. MEASURED 2026-12-06 (/acb debug): a never-set CT_CONTROL
+---reads 1/0/0 (layer DL_CONTROLS) and our colour surface, reading 0/0/0, still drew ABOVE LUI's
+---0/0/0 frames and BELOW the 1/1/30 chat window - an unset control renders at its parent's effective
+---triple, GetDraw* just reports 0 for "unset". Every control we create goes through here (ADR:
+---"unset and hope is not a placement strategy").
+---@type fun(c: any): any
+local function lowest(c)
+  c:SetDrawLayer(DL_BACKGROUND)
+  c:SetDrawTier(DT_LOW)
+  c:SetDrawLevel(0)
+  return c
+end
+
 ---@type fun(): any
 local function acquireView()
   local c = table.remove(l.viewPool)
   if not c then
     l.viewSeq = l.viewSeq + 1
-    c = l.container:CreateControl("$(parent)Block" .. l.viewSeq, CT_CONTROL)
+    c = lowest(l.container:CreateControl("$(parent)Block" .. l.viewSeq, CT_CONTROL))
     c:SetMouseEnabled(false) -- blocks never intercept clicks (design 1)
     -- the colour surface is CENTRED on its wrapper, so a scale animation (the identification pulse)
     -- grows from the centre: a scaled control keeps its anchored point fixed (ADR scale lesson)
-    local bd = c:CreateControl("$(parent)Backdrop", CT_BACKDROP)
+    local bd = lowest(c:CreateControl("$(parent)Backdrop", CT_BACKDROP))
     bd:SetMouseEnabled(false)
     bd:SetAnchor(CENTER, c, CENTER, 0, 0)
     c.backdrop = bd
     -- the hover handle: drawn above the colour surface (later sibling); visual only (mouse off), its
     -- edge texture IS the resize band (CFG.edge px, bright); the nine zone children take the mouse.
-    local h = c:CreateControl("$(parent)Handle", CT_BACKDROP)
+    local h = lowest(c:CreateControl("$(parent)Handle", CT_BACKDROP))
     h:SetMouseEnabled(false)
     h:SetAlpha(0)
     h:SetCenterColor(0, 0, 0, 0) -- a transparent container: the band/ring pieces draw, the zones take the mouse
@@ -297,14 +310,11 @@ m.applyBlock = l.applyBlock -- re-apply a block after its saved geometry/colour 
 
 ---@type fun()
 local function createContainer()
-  local c = WINDOW_MANAGER:CreateTopLevelWindow(CONTAINER)
+  local c = lowest(WINDOW_MANAGER:CreateTopLevelWindow(CONTAINER))
   c:SetAnchor(TOPLEFT, GuiRoot, TOPLEFT, 0, 0)
   c:SetAnchor(BOTTOMRIGHT, GuiRoot, BOTTOMRIGHT, 0, 0)
   c:SetMouseEnabled(false)
-  c:SetDrawLayer(DL_BACKGROUND)
-  c:SetDrawTier(DT_LOW)
-  c:SetDrawLevel(0)
-  c:SetHidden(true) -- the scene fragment (section 5) shows it
+  c:SetHidden(true) -- the scene fragment (section 5) shows it (draw triple set by lowest())
   local first = GuiRoot:GetChild(1) -- 1-based (MEASURED); GuiRoot's native children are named
   if first and first ~= c then
     GuiRoot:InsertChildBefore(c, first)
@@ -631,7 +641,7 @@ end
 l.createZones = function(handle)
   local zones = {}
   for name, zr in pairs(ZONE_RECTS) do
-    local z = handle:CreateControl("$(parent)Zone" .. name, CT_BACKDROP)
+    local z = lowest(handle:CreateControl("$(parent)Zone" .. name, CT_BACKDROP))
     z:SetAlpha(0) -- transparent but hittable (S5); hidden controls get no mouse events
     z:SetMouseEnabled(true)
     z:SetAnchor(zr[1], handle, zr[2], zoneOff(zr[3]), zoneOff(zr[4]))
@@ -653,7 +663,7 @@ l.createZones = function(handle)
     local function piece(n, pA, rpA, ax, ay, pB, rpB, bx, by)
       -- CT_TEXTURE + SetColor, no texture file: a flat solid fill (how LAM paints its colour swatch).
       -- A Backdrop always draws an edge, which left seams between the pieces (owner: "拼接痕迹").
-      local p = handle:CreateControl("$(parent)" .. name .. n, CT_TEXTURE)
+      local p = lowest(handle:CreateControl("$(parent)" .. name .. n, CT_TEXTURE))
       p:SetMouseEnabled(false)
       p:SetColor(0.85, 0.9, 1, a)
       p:SetAnchor(pA, handle, rpA, ax, ay)
@@ -686,7 +696,7 @@ l.createZones = function(handle)
     btn:SetHandler("OnMouseExit", l.onButtonExit)
   end
   -- delete: the red X of ZOS's dialog buttons (decline, three states) - owner's pick #4
-  local del = handle:CreateControl("$(parent)Delete", CT_BUTTON)
+  local del = lowest(handle:CreateControl("$(parent)Delete", CT_BUTTON))
   del:SetNormalTexture("EsoUI/Art/Buttons/decline_up.dds")
   del:SetPressedTexture("EsoUI/Art/Buttons/decline_down.dds")
   del:SetMouseOverTexture("EsoUI/Art/Buttons/decline_over.dds")
@@ -694,7 +704,7 @@ l.createZones = function(handle)
   place(del, "delete")
   -- edit: the skills advisor's settings gear (three states) - owner's pick #5; opens the colour +
   -- alpha editor (section 7). Double-clicking the move area does the same.
-  local edit = handle:CreateControl("$(parent)Edit", CT_BUTTON)
+  local edit = lowest(handle:CreateControl("$(parent)Edit", CT_BUTTON))
   edit:SetNormalTexture("EsoUI/Art/SkillsAdvisor/advisor_tabIcon_settings_up.dds")
   edit:SetPressedTexture("EsoUI/Art/SkillsAdvisor/advisor_tabIcon_settings_down.dds")
   edit:SetMouseOverTexture("EsoUI/Art/SkillsAdvisor/advisor_tabIcon_settings_over.dds")
@@ -702,7 +712,7 @@ l.createZones = function(handle)
   edit.tip = "edit"
   place(edit, "edit")
   -- clone: ZOS's plus button (three states); a copy with the same colour/size, CFG.cloneOffset to the lower right
-  local clone = handle:CreateControl("$(parent)Clone", CT_BUTTON)
+  local clone = lowest(handle:CreateControl("$(parent)Clone", CT_BUTTON))
   clone:SetNormalTexture("EsoUI/Art/Buttons/plus_up.dds")
   clone:SetPressedTexture("EsoUI/Art/Buttons/plus_down.dds")
   clone:SetMouseOverTexture("EsoUI/Art/Buttons/plus_over.dds")

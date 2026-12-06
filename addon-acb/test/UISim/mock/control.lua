@@ -39,7 +39,8 @@ local function new(name, parent, ctype)
   local c = setmetatable({
     name = name, ctype = ctype, parent = parent, children = {}, handlers = {},
     hidden = false, alpha = 1, scale = 1, inheritScale = true, inheritAlpha = true,
-    dims = nil, anchors = {}, draw = { layer = 0, tier = 0, level = 0 }, mouseEnabled = false,
+    -- MEASURED 2026-12-06: a never-set CT_CONTROL defaults to layer 1 (DL_CONTROLS); other types to 0
+    dims = nil, anchors = {}, draw = { layer = (ctype == CT_CONTROL) and 1 or 0, tier = 0, level = 0 }, mouseEnabled = false,
     text = "", enabled = true, movable = false, texture = "",
   }, Control)
   if parent then

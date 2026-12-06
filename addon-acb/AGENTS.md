@@ -108,6 +108,11 @@ mirrors the engine (MEASURED): 1-based, and it never returns a nil-named child.
 - Scale semantics (measured in ADR, applies here too): child controls inherit the parent's
   scale; `GetDimensions/GetWidth/GetHeight` return scale-INCLUDED values; anchor offsets inside
   a scaled parent scale with it. Normalise with `dims / GetScale()` before mixing units.
+- Draw triples: pin EVERY control we create with `lowest()` (DL_BACKGROUND, DT_LOW, 0). MEASURED
+  2026-12-06 (`/acb debug`): a never-set CT_CONTROL reads 1/0/0, and a never-set backdrop reading
+  0/0/0 still rendered ABOVE another addon's 0/0/0 frames - an unset control renders at its
+  parent's effective triple; `GetDraw*` reports 0 for "unset". S1 passed only because the chat
+  window sits higher (1/1/30). The simulator's CT_CONTROL defaults to layer 1 for the same reason.
 - Anchor semantics (MEASURED 2026-12-06, in-game probes): every `SetAnchor` constrains BOTH axes -
   explicitly on the axes its point names, implicitly CENTRED on the others (ZOS idiom:
   `thumb:SetAnchor(LEFT, color, LEFT, 4, 0)` is vertically centred). Two single-axis anchors on one

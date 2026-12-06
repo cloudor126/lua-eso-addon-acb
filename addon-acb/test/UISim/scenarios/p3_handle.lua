@@ -30,6 +30,13 @@ H.test("handle: second child of the wrapper (drawn above the surface), extends t
   H.expect.truthy(h, "handle exists ($(parent)Handle)")
   H.expect.eq(h:GetParent(), view, "parented by the wrapper")
   H.expect.eq(view:GetChild(2), h, "second child: drawn above the colour surface")
+  -- every control we create is pinned to the lowest triple explicitly (an unset CT_CONTROL would
+  -- default to layer 1 and render above other addons' 0/0/0 frames - measured with /acb debug)
+  local function lowest3(name, c)
+    H.expect.eq(c:GetDrawLayer(), 0, name .. " layer"); H.expect.eq(c:GetDrawTier(), 0, name .. " tier"); H.expect.eq(c:GetDrawLevel(), 0, name .. " level")
+  end
+  lowest3("container", H.ctrl(CONT)); lowest3("wrapper", view); lowest3("surface", view.backdrop); lowest3("handle", h)
+  for _, n in ipairs({ "ZonePan", "ZoneNW", "BandTop", "RingLeft", "Delete", "Edit", "Clone" }) do lowest3(n, H.ctrl(H1 .. n)) end
   local l, t, r, b = rect(H1)
   H.expect.eq(l, 600 - MARGIN, "left"); H.expect.eq(t, 400 - MARGIN, "top")
   H.expect.eq(r, 900 + MARGIN, "right"); H.expect.eq(b, 600 + MARGIN, "bottom")
