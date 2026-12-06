@@ -86,8 +86,14 @@ l.blocks = function()
 end
 
 --========================================
---        3. block model  (TODO: phase 2 - see docs/design.md)
+--        3. block model
 --========================================
+-- Geometry is stored as (w, h) plus one reference point per axis and its offset in UI pixels:
+--   hRef LEFT   -> hOff = distance from the screen's left edge to the block's left edge
+--   hRef RIGHT  -> hOff = distance from the screen's right edge to the block's right edge (<= 0)
+--   hRef CENTER -> hOff = distance from the screen's centre to the block's centre
+--   vRef TOP / BOTTOM / CENTER likewise. Offsets are stored verbatim, so a resolution change moves
+--   the block with its reference edge exactly like a native window (design 4).
 
 ---@type fun(): acb.block
 l.newBlock = function()
@@ -95,22 +101,186 @@ l.newBlock = function()
   for _, b in ipairs(l.blocks()) do
     if b.id > n then n = b.id end
   end
-  -- default block: screen centre, 300x200, dark grey, 80% alpha
+  -- default block: screen centre, 300x200, dark grey, 80% alpha (design 6)
   return { id = n + 1, w = 300, h = 200, hRef = CENTER, vRef = CENTER, hOff = 0, vOff = 0, r = 0.12, g = 0.12, b = 0.12, a = 0.8 }
 end
 
----@type fun(id: number)
-l.deleteBlock = function(id)
-  local blocks = l.blocks()
-  for i = #blocks, 1, -1 do
-    if blocks[i].id == id then
-      table.remove(blocks, i)
-    end
+---@type fun(id: number): acb.block?, number?
+l.findBlock = function(id)
+  for i, b in ipairs(l.blocks()) do
+    if b.id == id then return b, i end
   end
+  return nil, nil
+end
+
+---@type fun(id: number): boolean
+l.deleteBlock = function(id)
+  local _, i = l.findBlock(id)
+  if not i then return false end
+  table.remove(l.blocks(), i)
+  return true
+end
+
+---Screen rectangle of a block for a root size, in UI pixels (scale 1).
+---@type fun(b: acb.block, rootW: number, rootH: number): number, number, number, number
+l.rectOf = function(b, rootW, rootH)
+  local lt, tp
+  if b.hRef == LEFT then
+    lt = b.hOff
+  elseif b.hRef == RIGHT then
+    lt = rootW + b.hOff - b.w
+  else
+    lt = rootW / 2 + b.hOff - b.w / 2
+  end
+  if b.vRef == TOP then
+    tp = b.vOff
+  elseif b.vRef == BOTTOM then
+    tp = rootH + b.vOff - b.h
+  else
+    tp = rootH / 2 + b.vOff - b.h / 2
+  end
+  return lt, tp, lt + b.w, tp + b.h
+end
+
+---Per axis: the reference whose offset has the smallest absolute value (ties favour the edge
+---listed first: LEFT/RIGHT before CENTER).
+local function chooseRef(cands)
+  local best, bestOff
+  for _, c in ipairs(cands) do
+    if bestOff == nil or math.abs(c[2]) < math.abs(bestOff) then best, bestOff = c[1], c[2] end
+  end
+  return best, bestOff
+end
+
+---Store a screen rectangle (UI pixels) into a block: size + nearest reference per axis.
+---@type fun(b: acb.block, lt: number, tp: number, rg: number, bt: number, rootW: number, rootH: number)
+l.setRect = function(b, lt, tp, rg, bt, rootW, rootH)
+  b.w, b.h = rg - lt, bt - tp
+  b.hRef, b.hOff = chooseRef({ { LEFT, lt }, { RIGHT, rg - rootW }, { CENTER, (lt + rg) / 2 - rootW / 2 } })
+  b.vRef, b.vOff = chooseRef({ { TOP, tp }, { BOTTOM, bt - rootH }, { CENTER, (tp + bt) / 2 - rootH / 2 } })
+end
+
+-- pure layout helpers, exposed for the hover panel (phase 3), the settings panel (phase 4) and scenarios
+m.layout = { rectOf = l.rectOf, setRect = l.setRect, findBlock = l.findBlock }
+
+--========================================
+--        4. container + layering
+--========================================
+-- MEASURED (S1, 2026-12-06): a top-level window that is GuiRoot's FIRST child with the draw triple
+-- (DL_BACKGROUND, DT_LOW, 0) renders under the native HUD; its children inherit that slot. Inserted
+-- once at load - never re-asserted per frame (a state that needs re-assertion is a design smell).
+local CONTAINER = "ACBContainer"
+l.SCENES = { hud = true, hudui = true } -- MEASURED (S2): typing in chat switches hud -> hudui; show in both only
+
+l.container = nil
+l.views = {} -- block id -> control
+l.viewPool = {} -- hidden controls waiting for reuse (ESO cannot destroy controls)
+l.viewSeq = 0
+
+---@type fun(): number, number  -- root size in UI pixels (GetDimensions are scale-included: normalise)
+local function rootSize()
+  local w, h = GuiRoot:GetDimensions()
+  local s = GuiRoot:GetScale()
+  return w / s, h / s
+end
+m.layout.rootSize = rootSize
+
+---@type fun(): any
+local function acquireView()
+  local c = table.remove(l.viewPool)
+  if not c then
+    l.viewSeq = l.viewSeq + 1
+    c = l.container:CreateControl("$(parent)Block" .. l.viewSeq, CT_BACKDROP)
+    c:SetMouseEnabled(false) -- blocks never intercept clicks (design 1)
+  end
+  c:SetHidden(false)
+  return c
+end
+
+---Create or update the control of a block from its saved geometry and colour.
+---@type fun(b: acb.block)
+l.applyBlock = function(b)
+  local c = l.views[b.id]
+  if not c then
+    c = acquireView()
+    l.views[b.id] = c
+  end
+  c:SetDimensions(b.w, b.h)
+  c:ClearAnchors()
+  -- one anchor per axis, each carrying its own offset. A CENTRE reference is expressed relative to
+  -- the container's centre point with the half-size folded into the offset, so it needs no root size.
+  if b.hRef == LEFT then
+    c:SetAnchor(LEFT, l.container, LEFT, b.hOff, 0)
+  elseif b.hRef == RIGHT then
+    c:SetAnchor(RIGHT, l.container, RIGHT, b.hOff, 0)
+  else
+    c:SetAnchor(LEFT, l.container, CENTER, b.hOff - b.w / 2, 0)
+  end
+  if b.vRef == TOP then
+    c:SetAnchor(TOP, l.container, TOP, 0, b.vOff)
+  elseif b.vRef == BOTTOM then
+    c:SetAnchor(BOTTOM, l.container, BOTTOM, 0, b.vOff)
+  else
+    c:SetAnchor(TOP, l.container, CENTER, 0, b.vOff - b.h / 2)
+  end
+  c:SetCenterColor(b.r, b.g, b.b, b.a)
+  c:SetEdgeColor(b.r, b.g, b.b, b.a)
+end
+
+---@type fun(id: number)
+l.removeView = function(id)
+  local c = l.views[id]
+  if not c then return end
+  l.views[id] = nil
+  c:SetHidden(true)
+  l.viewPool[#l.viewPool + 1] = c
+end
+
+---Bring controls in line with the saved blocks (after load, add, delete).
+---@type fun()
+l.rebuild = function()
+  for id in pairs(l.views) do
+    if not l.findBlock(id) then l.removeView(id) end
+  end
+  for _, b in ipairs(l.blocks()) do l.applyBlock(b) end
+end
+m.applyBlock = l.applyBlock -- re-apply a block after its saved geometry/colour changed (settings panel, scenarios)
+
+---@type fun()
+local function createContainer()
+  local c = WINDOW_MANAGER:CreateTopLevelWindow(CONTAINER)
+  c:SetAnchor(TOPLEFT, GuiRoot, TOPLEFT, 0, 0)
+  c:SetAnchor(BOTTOMRIGHT, GuiRoot, BOTTOMRIGHT, 0, 0)
+  c:SetMouseEnabled(false)
+  c:SetDrawLayer(DL_BACKGROUND)
+  c:SetDrawTier(DT_LOW)
+  c:SetDrawLevel(0)
+  c:SetHidden(true) -- the scene fragment (section 5) shows it
+  local first = GuiRoot:GetChild(1) -- 1-based (MEASURED); GuiRoot's native children are named
+  if first and first ~= c then
+    GuiRoot:InsertChildBefore(c, first)
+  end
+  l.container = c
 end
 
 --========================================
---        4-7. container, scenes, hover panel, editors  (TODO: phases 2-4)
+--        5. scene gating
+--========================================
+-- One fragment, attached to every scene the blocks live in. The scene manager keeps a fragment that
+-- is part of both the old and the new scene shown (no flicker on hud -> hudui) and hides it in every
+-- other scene: map, inventory, interact, menus, loading (design 5 + the S2 decision).
+---@type fun()
+local function registerSceneGating()
+  local fragment = ZO_SimpleSceneFragment:New(l.container)
+  for name in pairs(l.SCENES) do
+    local scene = SCENE_MANAGER:GetScene(name)
+    if scene then scene:AddFragment(fragment) end -- explicit guard: a scene may be absent in a client state
+  end
+  l.fragment = fragment
+end
+
+--========================================
+--        6-7. hover panel, editors  (TODO: phases 3-4)
 --========================================
 
 --========================================
@@ -123,31 +293,52 @@ local function printLine(msg)
   CHAT_SYSTEM:AddMessage(string.format("|cFFD7B4ACB|r %s", msg))
 end
 
+local REF_NAME = { [LEFT] = "L", [RIGHT] = "R", [CENTER] = "C", [TOP] = "T", [BOTTOM] = "B" }
+
+---One line per block for /acb list: "#id  WxH  Href+off Vref+off  rgb  alpha%"
+---@type fun(b: acb.block): string
+local function describe(b)
+  local function px(v) return math.floor(v + 0.5) end
+  return string.format("#%d  %dx%d  %s%+d %s%+d  rgb(%d,%d,%d) %d%%",
+    b.id, px(b.w), px(b.h),
+    REF_NAME[b.hRef] or "?", px(b.hOff), REF_NAME[b.vRef] or "?", px(b.vOff),
+    px(b.r * 255), px(b.g * 255), px(b.b * 255), px(b.a * 100))
+end
+
 ---@type fun(args: string)
 l.onSlash = function(args)
   args = (args or ""):gsub("^%s+", ""):gsub("%s+$", "")
   local cmd, rest = args:match("^(%S*)%s*(.*)$")
+  if not l.sv then
+    printLine(t("Not loaded yet."))
+    return
+  end
   if cmd == "" or cmd == "help" then
     printLine(l.USAGE)
   elseif cmd == "add" then
-    if not l.sv then
-      printLine(t("Not loaded yet."))
-      return
-    end
     local b = l.newBlock()
     l.blocks()[#l.blocks() + 1] = b
+    l.applyBlock(b)
     printLine(string.format("%s #%d", t("Block added"), b.id))
   elseif cmd == "list" then
+    if #l.blocks() == 0 then
+      printLine(t("No blocks. Use /acb add"))
+    end
     for _, b in ipairs(l.blocks()) do
-      printLine(string.format("#%d %dx%d", b.id, b.w, b.h))
+      printLine(describe(b))
     end
   elseif cmd == "delete" then
     local id = tonumber(rest)
-    if not id then
+    if not id or id ~= math.floor(id) then
       printLine(t("Usage:") .. " " .. l.USAGE)
       return
     end
-    l.deleteBlock(id)
+    if not l.deleteBlock(id) then
+      printLine(string.format(t("No block #%d"), id))
+      return
+    end
+    l.removeView(id)
+    printLine(string.format(t("Block #%d deleted"), id))
   else
     printLine(t("Unknown command:") .. " " .. cmd .. " - " .. l.USAGE)
   end
@@ -156,6 +347,15 @@ end
 --========================================
 --        9. bootstrap
 --========================================
+---SavedVariables migration hook. ZO_SavedVars has ALREADY reset the table to the defaults when the
+---stored version differs from SV_VERSION, so a future layout change must: read the raw table
+---(_G[SV_NAME]["$AccountWide"]) BEFORE NewAccountWide, transform it here, then bump SV_VERSION.
+---Never change the structure without a branch here (AGENTS.md: a structure change resets user data).
+---@type fun(sv: acb.sv)
+local function migrate(sv)
+  -- version 1: initial layout, nothing to migrate
+end
+
 ---@type fun(event: number, name: string)
 local function onLoaded(_, name)
   if name ~= NAME then
@@ -163,6 +363,10 @@ local function onLoaded(_, name)
   end
   EVENT_MANAGER:UnregisterForEvent(NAME, EVENT_ADD_ON_LOADED)
   l.sv = ZO_SavedVars:NewAccountWide(SV_NAME, SV_VERSION, nil, defaults)
+  migrate(l.sv)
+  createContainer()
+  registerSceneGating()
+  l.rebuild()
 end
 
 EVENT_MANAGER:RegisterForEvent(NAME, EVENT_ADD_ON_LOADED, onLoaded)

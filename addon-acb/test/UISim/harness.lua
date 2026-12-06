@@ -2,6 +2,7 @@
 -- environment and exposes a scenario API. Nothing here ships with the addon.
 local C = require("mock.control")
 local E = require("mock.engine")
+local S = require("mock.scene")
 
 local H = {}
 H.tests = {}
@@ -36,6 +37,7 @@ function H.reset(opts)
   C.bump()
   E.EM.events, E.updates, E.timers, E.playingTimelines, E.platformStyles = {}, {}, {}, {}, {}
   E.clock = 0
+  E.chat = {}
   E.state.gamepad = opts.gamepad or false
   if not opts.persistSV then E.svStore = {} end
   LibAddonMenu2.options, LibAddonMenu2.panels = {}, {} -- options belong to the previous run
@@ -45,11 +47,29 @@ function H.reset(opts)
   C.GuiRoot:SetDimensions(C.rootW, C.rootH)
   GuiRoot = C.GuiRoot
   E.controlRegistry = C.registry
+  S.reset()
   H.loadAddon()
   E.fire(EVENT_ADD_ON_LOADED, H.ADDON)
   E.fire(EVENT_PLAYER_ACTIVATED)
+  if not opts.noHud then H.showScene("hud") end -- the loading screen gives way to the normal gameplay scene
   H.tick(opts.ticks or 2)
 end
+
+-- scenes ----------------------------------------------------------------------
+function H.showScene(name)
+  S.show(name)
+  H.tick(1)
+end
+function H.sceneLog() return S.log end
+
+-- screen ----------------------------------------------------------------------
+function H.resize(w, h)
+  C.rootW, C.rootH = w, h
+  C.GuiRoot:SetDimensions(w, h)
+  E.fire(EVENT_SCREEN_RESIZED)
+  H.tick(1)
+end
+function H.chat() return E.chat end
 
 function H.tick(n)
   for _ = 1, (n or 1) do E.tick(100) end

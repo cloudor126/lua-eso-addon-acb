@@ -1,0 +1,162 @@
+-- P2 core: container layering, block views, anchor selection, resolution change, scene gating,
+-- commands, persistence. Every state-logic fix in this area ships with a case here that fails on the
+-- previous revision (run with ACB_SIM_SRC=<old addon dir> to prove it).
+local CONT = "ACBContainer"
+
+local function setRect(b, lt, tp, rg, bt, w, h)
+  ACB.layout.setRect(b, lt, tp, rg, bt, w or 1920, h or 1080)
+  ACB.applyBlock(b)
+end
+
+H.test("container: GuiRoot's first child, lowest draw triple, fills the root, never takes the mouse", function()
+  H.reset()
+  H.expect.eq(GuiRoot:GetChild(1):GetName(), CONT, "first child of GuiRoot")
+  H.expect.eq(H.ctrl(CONT):GetDrawLayer(), DL_BACKGROUND, "draw layer")
+  H.expect.eq(H.ctrl(CONT):GetDrawTier(), DT_LOW, "draw tier")
+  H.expect.eq(H.ctrl(CONT):GetDrawLevel(), 0, "draw level")
+  local l, t, r, b = H.rect(CONT)
+  H.expect.eq(l, 0, "left"); H.expect.eq(t, 0, "top")
+  H.expect.eq(r, 1920, "right"); H.expect.eq(b, 1080, "bottom")
+  H.expect.falsy(H.ctrl(CONT):IsMouseEnabled(), "container mouse")
+  H.expect.falsy(H.hidden(CONT), "visible in hud")
+end)
+
+H.test("container is hidden during the loading scene and shown when hud arrives", function()
+  H.reset({ noHud = true })
+  H.expect.truthy(H.hidden(CONT), "hidden while loading")
+  H.showScene("hud")
+  H.expect.falsy(H.hidden(CONT), "shown with hud")
+end)
+
+H.test("add: default block centred, 300x200, dark grey 80%, no mouse, named under the container", function()
+  H.reset()
+  H.slash("/acb", "add")
+  local sv = H.sv()
+  H.expect.eq(#sv.blocks, 1, "one block")
+  local view = H.ctrl(CONT .. "Block1")
+  H.expect.truthy(view, "view " .. CONT .. "Block1 exists ($(parent) expansion)")
+  H.expect.eq(view:GetParent():GetName(), CONT, "parented by the container")
+  local l, t, r, b = H.rect(CONT .. "Block1")
+  H.expect.eq(l, 810, "left"); H.expect.eq(t, 440, "top")
+  H.expect.eq(r, 1110, "right"); H.expect.eq(b, 640, "bottom")
+  local c = view.centerColor
+  H.expect.near(c[1], 0.12, 1e-9, "r"); H.expect.near(c[4], 0.8, 1e-9, "a")
+  H.expect.falsy(view:IsMouseEnabled(), "block mouse")
+  H.expect.falsy(H.hidden(CONT .. "Block1"), "visible")
+  H.expect.truthy(H.chat()[#H.chat()]:find("Block added #1", 1, true), "chat: added")
+end)
+
+H.test("anchor selection: nearest reference per axis, round-trips through rectOf", function()
+  local W, Hh = 1920, 1080
+  local cases = {
+    { 10, 20, 310, 220, LEFT, 10, TOP, 20 }, -- near the top-left corner
+    { 1600, 800, 1900, 1000, RIGHT, -20, BOTTOM, -80 }, -- near the bottom-right corner
+    { 810, 440, 1110, 640, CENTER, 0, CENTER, 0 }, -- dead centre
+    { 900, 500, 1000, 600, CENTER, -10, CENTER, 10 }, -- slightly off centre: centre still nearest
+    { 0, 0, 1920, 1080, LEFT, 0, TOP, 0 }, -- full screen: tie goes to the edge
+    { 400, 0, 700, 300, LEFT, 400, TOP, 0 }, -- left-of-centre block snaps to the left edge
+  }
+  for i, c in ipairs(cases) do
+    local b = { id = 1, w = 0, h = 0, hRef = CENTER, vRef = CENTER, hOff = 0, vOff = 0 }
+    ACB.layout.setRect(b, c[1], c[2], c[3], c[4], W, Hh)
+    H.expect.eq(b.hRef, c[5], "case " .. i .. " hRef"); H.expect.eq(b.hOff, c[6], "case " .. i .. " hOff")
+    H.expect.eq(b.vRef, c[7], "case " .. i .. " vRef"); H.expect.eq(b.vOff, c[8], "case " .. i .. " vOff")
+    H.expect.eq(b.w, c[3] - c[1], "case " .. i .. " w"); H.expect.eq(b.h, c[4] - c[2], "case " .. i .. " h")
+    local l, t, r, bt = ACB.layout.rectOf(b, W, Hh)
+    H.expect.eq(l, c[1], "case " .. i .. " rect l"); H.expect.eq(t, c[2], "case " .. i .. " rect t")
+    H.expect.eq(r, c[3], "case " .. i .. " rect r"); H.expect.eq(bt, c[4], "case " .. i .. " rect b")
+  end
+end)
+
+H.test("resolution change: offsets are kept, blocks move with their reference edge", function()
+  H.reset()
+  H.slash("/acb", "add"); H.slash("/acb", "add"); H.slash("/acb", "add")
+  local sv = H.sv()
+  setRect(sv.blocks[1], 1620, 880, 1920, 1080) -- bottom-right corner
+  setRect(sv.blocks[2], 20, 30, 320, 230) -- top-left corner
+  -- block 3 stays at the centre default
+  H.resize(2560, 1440)
+  local l, t, r, b = H.rect(CONT .. "Block1")
+  H.expect.eq(r, 2560, "right-anchored keeps its distance to the right edge"); H.expect.eq(b, 1440, "... and bottom")
+  H.expect.eq(l, 2260, "left"); H.expect.eq(t, 1240, "top")
+  l, t, r, b = H.rect(CONT .. "Block2")
+  H.expect.eq(l, 20, "left-anchored stays"); H.expect.eq(t, 30, "top-anchored stays")
+  l, t, r, b = H.rect(CONT .. "Block3")
+  H.expect.eq((l + r) / 2, 1280, "centred block follows the new centre x")
+  H.expect.eq((t + b) / 2, 720, "... y")
+  H.resize(1920, 1080)
+  l, t, r, b = H.rect(CONT .. "Block1")
+  H.expect.eq(l, 1620, "and back"); H.expect.eq(t, 880, "and back")
+end)
+
+H.test("scene gating: hud and hudui show the blocks, everything else hides them, hud<->hudui does not flicker", function()
+  H.reset()
+  H.slash("/acb", "add")
+  H.expect.falsy(H.hidden(CONT), "hud: visible")
+  local n = #H.sceneLog()
+  H.showScene("hudui") -- typing in chat
+  H.expect.falsy(H.hidden(CONT), "hudui: visible")
+  H.expect.eq(#H.sceneLog(), n, "no Show/Hide between hud and hudui")
+  for _, s in ipairs({ "inventory", "worldMap", "interact", "gameMenuInGame" }) do
+    H.showScene(s)
+    H.expect.truthy(H.hidden(CONT), s .. ": hidden")
+    H.expect.truthy(H.hidden(CONT .. "Block1"), s .. ": block hidden with the container")
+  end
+  H.expect.eq(H.sceneLog()[#H.sceneLog()], "hide " .. CONT, "hidden once for the non-hud scenes")
+  H.showScene("hudui")
+  H.expect.falsy(H.hidden(CONT), "back in hudui: visible")
+  H.expect.eq(H.sceneLog()[#H.sceneLog()], "show " .. CONT, "shown again")
+  H.showScene("hud")
+  H.expect.falsy(H.hidden(CONT), "back in hud: visible")
+end)
+
+H.test("delete: view hidden and pooled, pool reused by the next block, ids keep increasing", function()
+  H.reset()
+  H.slash("/acb", "add"); H.slash("/acb", "add")
+  H.slash("/acb", "delete 1")
+  local sv = H.sv()
+  H.expect.eq(#sv.blocks, 1, "one block left")
+  H.expect.eq(sv.blocks[1].id, 2, "block 2 remains")
+  H.expect.truthy(H.hidden(CONT .. "Block1"), "view 1 hidden")
+  H.expect.falsy(H.hidden(CONT .. "Block2"), "view 2 visible")
+  H.expect.truthy(H.chat()[#H.chat()]:find("Block #1 deleted", 1, true), "chat: deleted")
+  H.slash("/acb", "add")
+  H.expect.eq(sv.blocks[2].id, 3, "new id is 3")
+  H.expect.falsy(H.hidden(CONT .. "Block1"), "pooled view 1 reused for block 3")
+  H.expect.falsy(H.ctrl(CONT .. "Block3"), "no third control created")
+  H.slash("/acb", "delete 99")
+  H.expect.truthy(H.chat()[#H.chat()]:find("No block #99", 1, true), "chat: no such block")
+  H.slash("/acb", "delete abc")
+  H.expect.truthy(H.chat()[#H.chat()]:find("Usage:", 1, true), "chat: usage for a non-numeric id")
+  H.expect.eq(#sv.blocks, 2, "nothing deleted by bad input")
+end)
+
+H.test("list: one line per block with geometry, references and colour", function()
+  H.reset()
+  H.slash("/acb", "list")
+  H.expect.truthy(H.chat()[#H.chat()]:find("No blocks", 1, true), "empty list message")
+  H.slash("/acb", "add")
+  setRect(H.sv().blocks[1], 10, 20, 310, 220)
+  H.slash("/acb", "list")
+  local line = H.chat()[#H.chat()]
+  H.expect.truthy(line:find("#1  300x200  L%+10 T%+20  rgb%(31,31,31%) 80%%$", 1), "line: " .. line)
+end)
+
+H.test("persistence: blocks survive a reload with their geometry and colour", function()
+  H.reset()
+  H.slash("/acb", "add"); H.slash("/acb", "add")
+  local b = H.sv().blocks[2]
+  setRect(b, 1620, 880, 1920, 1080)
+  b.r, b.g, b.b, b.a = 1, 0, 0, 0.5
+  ACB.applyBlock(b)
+  H.slash("/acb", "delete 1")
+  H.reset({ persistSV = true })
+  local sv = H.sv()
+  H.expect.eq(#sv.blocks, 1, "one block after reload")
+  H.expect.eq(sv.blocks[1].id, 2, "block 2")
+  local l, t, r, bt = H.rect(CONT .. "Block1")
+  H.expect.eq(l, 1620, "restored left"); H.expect.eq(r, 1920, "restored right")
+  local c = H.ctrl(CONT .. "Block1").centerColor
+  H.expect.eq(c[1], 1, "restored r"); H.expect.near(c[4], 0.5, 1e-9, "restored a")
+  H.expect.falsy(H.hidden(CONT .. "Block1"), "restored view visible")
+end)

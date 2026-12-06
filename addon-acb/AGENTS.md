@@ -61,14 +61,15 @@ verify an API name or receiver type - use the checker or the type definitions an
 ## Simulator
 
 `lua test/UISim/run.lua [scenario]` - loads the real sources against a mock ESO UI/engine
-(mock controls, anchors, SavedVariables, LibAddonMenu-2.0, slash commands, strict globals: an
+(mock controls, anchors, scenes/fragments, SavedVariables, LibAddonMenu-2.0, slash commands, strict globals: an
 undefined global is an error). Run it after every edit batch. Every state-logic fix (who shows,
 hides, anchors, saves) ships with a scenario that fails on the previous revision
 (`ACB_SIM_SRC=<old addon dir> lua test/UISim/run.lua`). Scenarios live in
 `test/UISim/scenarios/*.lua` and use the `H.*` API in `harness.lua`. In-game verification is
 reserved for visuals and for engine facts the mock cannot model (draw order, hit-testing against
 native UI, scenes) - stop round-tripping state bugs through the maintainer. Extend the mock when
-a scenario needs an engine feature it lacks (scenes, cursor position, dialogs...).
+a scenario needs an engine feature it lacks (dialogs, cursor over native UI...). The mock's `GetChild`
+mirrors the engine (MEASURED): 1-based, and it never returns a nil-named child.
 
 ## Rules
 

@@ -32,6 +32,10 @@ end
 M.bump = bump
 
 local function new(name, parent, ctype)
+  -- name tokens the engine expands (ZOS convention, zo_charactercreatebucket_keyboard.lua:114)
+  if type(name) == "string" and parent then
+    name = name:gsub("%$%(parent%)", parent.name or ""):gsub("%$%(grandparent%)", parent.parent and parent.parent.name or "")
+  end
   local c = setmetatable({
     name = name, ctype = ctype, parent = parent, children = {}, handlers = {},
     hidden = false, alpha = 1, scale = 1, inheritScale = true, inheritAlpha = true,
@@ -189,7 +193,19 @@ function Control:SetParent(p)
   bump()
 end
 function Control:GetNumChildren() return #self.children end
-function Control:GetChild(i) return self.children[i + 1] end
+-- MEASURED 2026-12-06 in-game: GetChild is 1-based and never returns a nil-named child, although
+-- GetNumChildren counts it. Name every child you need to look up (AGENTS.md).
+function Control:GetChild(i)
+  local n = 0
+  for _, c in ipairs(self.children) do
+    if c.name and c.name ~= "" then
+      n = n + 1
+      if n == i then return c end
+    end
+  end
+  return nil
+end
+function Control:CreateControl(name, ctype) return new(name, self, ctype) end
 function Control:GetName() return self.name or "" end
 function Control:GetNamedChild(suffix)
   local full = self.name .. suffix
@@ -238,8 +254,8 @@ function Control:SetTexture(t) self.texture = t end
 function Control:SetTextureCoords() end
 function Control:SetDesaturation(d) self.desaturation = d end
 function Control:SetBlendMode() end
-function Control:SetCenterColor() end
-function Control:SetEdgeColor() end
+function Control:SetCenterColor(r, g, b, a) self.centerColor = { r, g, b, a } end
+function Control:SetEdgeColor(r, g, b, a) self.edgeColor = { r, g, b, a } end
 function Control:SetEdgeTexture() end
 function Control:SetMinMax() end
 function Control:SetValue() end
