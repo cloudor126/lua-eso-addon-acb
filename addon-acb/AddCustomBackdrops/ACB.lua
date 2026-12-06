@@ -1305,7 +1305,7 @@ end
 ---@type fun()
 local function printHelp()
   printLine(string.format(t("v%s - commands:"), VERSION))
-  helpRow("/acb add", t("add a block at the screen centre"))
+  helpRow("/acb add", t("add a block at the screen center"))
   helpRow("/acb list", t("list all blocks (click a # to make that block pulse)"))
   helpRow("/acb delete <n>", t("delete block #n (n as shown by /acb list)"))
   helpRow("/acb help", t("show this help"))

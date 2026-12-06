@@ -1,7 +1,7 @@
 ## Title: Add Custom Backdrops
 ## Author: Cloudor
 ## Version: @@ADDON_VERSION@@
-## Description: Add solid colour backdrops under the game's HUD, so faint UI elements get a readable background.
+## Description: Add solid color backdrops under the game's HUD, so faint UI elements get a readable background.
 ## APIVersion: 101051 101052
 ## AddOnVersion: @@ADDON_VERSION_NO@@
 ## DependsOn: LibAddonMenu-2.0>=43

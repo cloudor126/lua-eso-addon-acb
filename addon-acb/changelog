@@ -1,4 +1,11 @@
-1.0
+1.0.0
 
 ### New Features
-- Add solid colour backdrops under the game's HUD, so faint UI elements get a readable background: `/acb add` creates a block at the screen centre; move the mouse near a block and its backing panel appears for dragging, window-style edge/corner resizing, colour, transparency and deletion. Changes are saved automatically.
+- Add solid color backdrops under the game's HUD, so faint UI elements get a readable background. `/acb add` (or the settings panel's button) puts a new block at the upper middle of the screen.
+- Hover a block: a ring appears. Drag the middle to move it; drag the outer band or a corner to resize it, window-style. Blocks are saved automatically, account-wide.
+- Tool buttons above the block: pencil = edit color and opacity, + = clone, X = delete. Double-clicking a block opens the editor too.
+- The editor window: a color wheel with a brightness bar, live preview and hex code, RGB boxes (0-255), and an opacity slider with a numeric box. Changes apply live; the window hides when the mouse leaves it and can be dragged by any blank area.
+- `/acb list` prints the blocks as clickable lines: click one and that block pulses (grows, turns fully opaque and shows its ring) so you can find a block that drifted off-screen.
+- `/acb` help: `/acb add`, `/acb list`, `/acb delete #n`, `/acb debug`.
+- Settings panel (LibAddonMenu-2.0): a short how-to, "New block" and "List blocks in chat".
+- English and Simplified Chinese; the other client languages fall back to English.
