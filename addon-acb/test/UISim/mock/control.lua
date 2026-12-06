@@ -238,12 +238,7 @@ function Control:GetChild(i)
   return nil
 end
 function Control:CreateControl(name, ctype) return new(name, self, ctype) end
-function Control:CreateControlFromVirtual(name, template)
-  local c = new(name, self, nil)
-  local apply = rawget(_G, "ApplyTemplateToControl") -- optional in the mock (strict globals)
-  if apply then apply(c, template) end
-  return c
-end
+-- no Control:CreateControlFromVirtual: in the engine it exists on WindowManager only (defs)
 -- slider (esoui/LAM usage); SetValue is software and tells the handler why
 function Control:SetThumbTexture(...) self.thumbTexture = { ... } end
 function Control:SetMinMax(lo, hi) self.min, self.max = lo, hi end

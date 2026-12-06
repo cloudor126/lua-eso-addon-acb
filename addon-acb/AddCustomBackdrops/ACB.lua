@@ -849,10 +849,11 @@ local function buildEditor()
     l.setAlpha(value)
   end)
   local valueLabel = label("AlphaValue", 200, 78, 40)
-  local valueBg = box:CreateControlFromVirtual("$(parent)AlphaValueBG", "ZO_EditBackdrop")
+  -- CreateControlFromVirtual exists on WindowManager only (defs _widgets.lua:3068), not on Control
+  local valueBg = WINDOW_MANAGER:CreateControlFromVirtual("$(parent)AlphaValueBG", box, "ZO_EditBackdrop")
   valueBg:SetDimensions(48, 22)
   valueBg:SetAnchor(TOPLEFT, box, TOPLEFT, 242, 74)
-  local edit = valueBg:CreateControlFromVirtual("$(parent)AlphaValueBox", "ZO_DefaultEditForBackdrop")
+  local edit = WINDOW_MANAGER:CreateControlFromVirtual("$(parent)AlphaValueBox", valueBg, "ZO_DefaultEditForBackdrop")
   edit:SetMaxInputChars(3)
   edit:SetHandler("OnEnter", function(self) l.setAlphaFromText(self:GetText()) end)
   edit:SetHandler("OnFocusLost", function(self) l.setAlphaFromText(self:GetText()) end)
@@ -1079,10 +1080,41 @@ l.deleteBlockById = function(id)
   return true
 end
 
+---First rect in the diagonal chain start, start+offset, start+2*offset... that no existing block
+---occupies exactly, or nil as soon as a candidate leaves the screen (owner: never pile up at the
+---edge). Shared by /acb add and the clone button.
+---@type fun(start: {l: number, t: number, r: number, b: number}, offset: number): {l: number, t: number, r: number, b: number}?
+l.freeRect = function(start, offset)
+  local rootW, rootH = rootSize()
+  local r = start
+  for _ = 1, 200 do -- bounded: a screen can hold only so many steps
+    local occupied = false
+    for _, other in ipairs(l.blocks()) do
+      local ol, ot, orr, ob = l.rectOf(other, rootW, rootH)
+      if math.abs(ol - r.l) < 0.5 and math.abs(ot - r.t) < 0.5 and math.abs(orr - r.r) < 0.5 and math.abs(ob - r.b) < 0.5 then
+        occupied = true
+        break
+      end
+    end
+    if not occupied then break end
+    r = { l = r.l + offset, t = r.t + offset, r = r.r + offset, b = r.b + offset }
+  end
+  if r.l < 0 or r.t < 0 or r.r > rootW or r.b > rootH then return nil end
+  return r
+end
+
+---Store a new block at a rect and show it.
+---@type fun(b: acb.block, r: table)
+local function addBlockAt(b, r)
+  local rootW, rootH = rootSize()
+  l.setRect(b, r.l, r.t, r.r, r.b, rootW, rootH)
+  l.blocks()[#l.blocks() + 1] = b
+  l.applyBlock(b)
+end
+
 ---Clone by id (tool button): same colour and size, placed CFG.cloneOffset px right and down from the
 ---source (overlapping is allowed), cascading further down-right while an existing block occupies the
----exact target rect (owner: click five times, get a diagonal row). If that rect is not entirely on
----screen there is no clone at all (owner: never pile up at the edge) - just a chat reply.
+---exact target rect (owner: click five times, get a diagonal row). No room -> no clone, a chat reply.
 ---@type fun(id: number): boolean
 l.cloneBlock = function(id)
   local src = l.findBlock(id)
@@ -1092,30 +1124,34 @@ l.cloneBlock = function(id)
   local rootW, rootH = rootSize()
   local lt, tp, rg, bt = l.rectOf(src, rootW, rootH)
   local o = l.CFG.cloneOffset
-  local function sameRect(r, other)
-    local ol, ot, orr, ob = l.rectOf(other, rootW, rootH)
-    return math.abs(ol - r.l) < 0.5 and math.abs(ot - r.t) < 0.5 and math.abs(orr - r.r) < 0.5 and math.abs(ob - r.b) < 0.5
-  end
-  local r = { l = lt + o, t = tp + o, r = rg + o, b = bt + o }
-  for _ = 1, 200 do -- bounded: a screen can hold only so many steps
-    local occupied = false
-    for _, other in ipairs(l.blocks()) do
-      if other ~= src and sameRect(r, other) then occupied = true break end
-    end
-    if not occupied then break end
-    r = { l = r.l + o, t = r.t + o, r = r.r + o, b = r.b + o }
-  end
-  if r.l < 0 or r.t < 0 or r.r > rootW or r.b > rootH then
+  local r = l.freeRect({ l = lt + o, t = tp + o, r = rg + o, b = bt + o }, o)
+  if not r then
     printLine(string.format(t("No room to clone block #%d to its lower right; not cloned"), id))
     return false
   end
-  l.setRect(b, r.l, r.t, r.r, r.b, rootW, rootH)
-  l.blocks()[#l.blocks() + 1] = b
-  l.applyBlock(b)
+  addBlockAt(b, r)
   printLine(string.format(t("Block #%d cloned as #%d"), id, b.id))
   return true
 end
 m.cloneBlock = l.cloneBlock
+
+---New block (/acb add, panel button): the default block at the middle of the UPPER half of the screen
+---(owner); while an existing block occupies exactly that rect, step down-right like the clone; no
+---room -> not added, a chat reply.
+---@type fun(): number?
+l.addBlock = function()
+  local b = l.newBlock()
+  local rootW, rootH = rootSize()
+  local cx, cy = rootW / 2, rootH / 4
+  local r = l.freeRect({ l = cx - b.w / 2, t = cy - b.h / 2, r = cx + b.w / 2, b = cy + b.h / 2 }, l.CFG.cloneOffset)
+  if not r then
+    printLine(t("No room for a new block; not added"))
+    return nil
+  end
+  addBlockAt(b, r)
+  return b.id
+end
+m.addBlock = l.addBlock
 
 ---@type fun(args: string)
 l.onSlash = function(args)
@@ -1130,10 +1166,8 @@ l.onSlash = function(args)
   elseif cmd == "debug" then
     printDebug()
   elseif cmd == "add" then
-    local b = l.newBlock()
-    l.blocks()[#l.blocks() + 1] = b
-    l.applyBlock(b)
-    printLine(string.format("%s #%d", t("Block added"), b.id))
+    local id = l.addBlock()
+    if id then printLine(string.format("%s #%d", t("Block added"), id)) end
   elseif cmd == "list" then
     if #l.blocks() == 0 then
       printLine(t("No blocks. Use /acb add"))
