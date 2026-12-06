@@ -575,7 +575,7 @@ l.onButtonEnter = function(self)
   if self.tip == "delete" then
     text = string.format(t("Delete block #%d"), id)
   elseif self.tip == "clone" then
-    text = t("Clone this block: same colour and size, 100 px to its lower right")
+    text = t("Clone this block: same colour and size, placed to its lower right")
   else
     text = t("Edit colour and opacity")
   end
