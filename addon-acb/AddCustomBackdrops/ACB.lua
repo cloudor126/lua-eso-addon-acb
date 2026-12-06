@@ -607,10 +607,11 @@ l.createZones = function(handle)
   local function strips(name, inset, width, a)
     local i, w = inset, width
     local function piece(n, pA, rpA, ax, ay, pB, rpB, bx, by)
-      local p = handle:CreateControl("$(parent)" .. name .. n, CT_BACKDROP)
+      -- CT_TEXTURE + SetColor, no texture file: a flat solid fill (how LAM paints its colour swatch).
+      -- A Backdrop always draws an edge, which left seams between the pieces (owner: "拼接痕迹").
+      local p = handle:CreateControl("$(parent)" .. name .. n, CT_TEXTURE)
       p:SetMouseEnabled(false)
-      p:SetCenterColor(0.85, 0.9, 1, a)
-      p:SetEdgeColor(0.85, 0.9, 1, a)
+      p:SetColor(0.85, 0.9, 1, a)
       p:SetAnchor(pA, handle, rpA, ax, ay)
       p:SetAnchor(pB, handle, rpB, bx, by)
     end
@@ -622,16 +623,18 @@ l.createZones = function(handle)
   strips("Band", 0, l.CFG.edge, 1) -- resize band, opaque
   strips("Ring", l.CFG.edge, l.CFG.edge, 0.35) -- move ring, semi-transparent, centre clear
   local size, gap = l.CFG.button, l.CFG.buttonGap
-  local widths = { delete = size, edit = size }
+  local widths = { delete = size, edit = 28 } -- the gear icon has more internal padding than the X
   local rights = {} -- right offsets from the handle's right edge, delete rightmost
+  local tops = {}
   local x = gap
   for _, name in ipairs({ "delete", "edit" }) do
     rights[name] = -x
+    tops[name] = gap - (widths[name] - size) / 2 -- larger buttons grow symmetrically: centres aligned
     x = x + widths[name] + gap
   end
   local function place(btn, name)
-    btn:SetDimensions(widths[name], size)
-    btn:SetAnchor(TOPRIGHT, handle, TOPRIGHT, rights[name], gap)
+    btn:SetDimensions(widths[name], widths[name])
+    btn:SetAnchor(TOPRIGHT, handle, TOPRIGHT, rights[name], tops[name])
     btn:SetMouseEnabled(true)
     btn:SetHandler("OnMouseEnter", l.onButtonEnter)
     btn:SetHandler("OnMouseExit", l.onButtonExit)
