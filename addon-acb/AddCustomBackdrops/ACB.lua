@@ -326,15 +326,21 @@ local function printRaw(msg)
   CHAT_SYSTEM:AddMessage(msg) -- ZOS's compatibility alias for CHAT_ROUTER:AddSystemMessage (the supported path)
 end
 
+---The addon's chat tag, shared by the startup line and every command reply.
+---@type fun(): string
+local function tag()
+  return "|cFFFF00[" .. NAME .. "]|r"
+end
+
 ---@type fun(msg: string)
 local function printLine(msg)
-  printRaw(string.format("|cFFD7B4ACB|r %s", msg))
+  printRaw(tag() .. " " .. msg)
 end
 
 ---Startup line, LUIE style: yellow [tag], white "name by", green "@author[server]", white version + hint.
 ---@type fun(): string
 local function startupLine()
-  return "|cFFFF00[" .. NAME .. "]|r |cFFFFFFAdd Custom Backdrops by |c00C000@" .. AUTHOR
+  return tag() .. " |cFFFFFFAdd Custom Backdrops by |c00C000@" .. AUTHOR
     .. "[PC_NA]|r |cFFFFFF" .. string.format(t("v%s loaded. Type /acb for help."), VERSION) .. "|r"
 end
 
@@ -368,7 +374,7 @@ local function describe(b)
     REF_NAME[b.hRef] or "?", px(b.hOff), REF_NAME[b.vRef] or "?", px(b.vOff),
     px(b.r * 255), px(b.g * 255), px(b.b * 255), px(b.a * 100), off)
   -- the whole line is the link (no brackets): a bare [#n] was not recognisable as clickable
-  return ZO_LinkHandler_CreateLinkWithoutBrackets(text, nil, LINK_TYPE, b.id)
+  return "   " .. ZO_LinkHandler_CreateLinkWithoutBrackets(text, nil, LINK_TYPE, b.id)
 end
 
 ---A /acb list line was clicked: pulse that block. Registered for both link events the chat fires (ZOS's
@@ -384,13 +390,13 @@ LINK_HANDLER:RegisterCallback(LINK_HANDLER.LINK_CLICKED_EVENT, onLinkClicked)
 LINK_HANDLER:RegisterCallback(LINK_HANDLER.LINK_MOUSE_UP_EVENT, onLinkClicked)
 
 local function helpRow(cmd, text)
-  printLine(string.format("  %-18s %s", cmd, text))
+  printLine(string.format("    %-18s %s", cmd, text))
 end
 
----The help block: /acb and /acb help. Command names stay untranslated, descriptions are i18n.
+---The help block: /acb and /acb help. Every line carries the tag (one style for all addon output).
 ---@type fun()
 local function printHelp()
-  printLine(string.format("ACB %s - Add Custom Backdrops", VERSION))
+  printLine(string.format(t("v%s - commands:"), VERSION))
   helpRow("/acb add", t("add a block at the screen centre"))
   helpRow("/acb list", t("list all blocks (click a # to make that block pulse)"))
   helpRow("/acb delete <n>", t("delete block #n (n as shown by /acb list)"))
