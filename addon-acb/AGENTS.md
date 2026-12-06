@@ -12,7 +12,8 @@ with the settings menu's colour picker and an alpha slider, and saved automatica
 (account-wide).
 
 - Design contract, verification spikes and the phased plan: `docs/design.md` (read first).
-- The prompt that started the implementation session: `docs/handoff_prompt.md`.
+- Handoff for the implementation session (current phase, next steps, working rules): read
+  `docs/handoff_prompt.md` right after this file.
 
 ## Layout
 

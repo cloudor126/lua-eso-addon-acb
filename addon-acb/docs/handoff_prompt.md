@@ -1,8 +1,6 @@
-# 新会话提示词（ACB 正式动工）
+# ACB 动工交接（新会话必读）
 
-把下面整段作为新会话的第一条消息（目录：`C:/git/github.com/lua-eso-addon-acb/addon-acb`）。
-
----
+本文件是正式开发会话的交接说明：背景、起点、工作方式都在这里。读完 `AGENTS.md` 后读本文，再读 `docs/design.md`。
 
 我们要开始正式开发 ESO 插件 **Add Custom Backdrops（ACB）**。请先完整阅读本目录的
 `AGENTS.md` 和 `docs/design.md`，再开始工作。用中文和我交流。
