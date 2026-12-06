@@ -243,9 +243,9 @@ l.applyBlock = function(b)
   c.blockId = b.id
 end
 
----Identification pulse for the /acb list links: three heartbeat beats of the colour surface, scaled
+---Identification pulse for the /acb list links: ONE heartbeat beat of the colour surface, scaled
 ---about its centre. Restarting while playing just restarts (the chat fires two link events per click).
-local PULSE_SCALE, PULSE_BEAT_MS, PULSE_BEATS = 1.12, 420, 3
+local PULSE_SCALE, PULSE_BEAT_MS, PULSE_BEATS = 1.12, 420, 1 -- owner: one beat, not three
 l.pulses = {} -- block id -> timeline
 
 ---@type fun(b: acb.block)
