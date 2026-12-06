@@ -118,6 +118,11 @@ mirrors the engine (MEASURED): 1-based, and it never returns a nil-named child.
   the first click on a block). `InsertChildBefore` is therefore not a one-time placement: re-assert
   it right after our own clicks (`l.ensureFirst()` in zone mouse-up / button clicks) and once per
   hud show. The simulator models the rule (`mock/control.lua` M.normalizeTop).
+- Method receivers: `CreateControlFromVirtual` exists on WindowManager only (defs `_widgets.lua`),
+  NOT on Control (burned: the editor's first open errored after creating its window, the second hit
+  "Duplicate name"). Untyped control values mean LuaLS will not catch a wrong receiver - check the
+  defs for the receiver before calling a method on a control, and keep the mock free of methods the
+  engine lacks.
 - Anchor semantics (MEASURED 2026-12-06, in-game probes): every `SetAnchor` constrains BOTH axes -
   explicitly on the axes its point names, implicitly CENTRED on the others (ZOS idiom:
   `thumb:SetAnchor(LEFT, color, LEFT, 4, 0)` is vertically centred). Two single-axis anchors on one
