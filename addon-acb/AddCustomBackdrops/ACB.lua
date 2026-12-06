@@ -830,7 +830,7 @@ local function buildEditor()
   local function hint(name, x, y, text) -- small, dim, two lines at most, never past the right edge
     local c = label(name, x, y, EDIT_W - x - 30, "ZoFontGame", text)
     c:SetDimensions(EDIT_W - x - 30, 34)
-    c:SetWrapMode(TEXT_WRAP_MODE_JUSTIFY)
+    c:SetWrapMode(TEXT_WRAP_MODE_WORD_WRAP)
     c:SetColor(0.7, 0.7, 0.7, 1)
     return c
   end
