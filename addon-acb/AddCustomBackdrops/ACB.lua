@@ -204,7 +204,7 @@ local function acquireView()
     local h = c:CreateControl("$(parent)Handle", CT_BACKDROP)
     h:SetMouseEnabled(false)
     h:SetAlpha(0)
-    h:SetCenterColor(0.85, 0.9, 1, 0.10) -- move ring + block area: faint, the block's edge stays visible
+    h:SetCenterColor(0, 0, 0, 0) -- the block area is NOT tinted: the owner must see the real colour/alpha
     h:SetEdgeColor(0.85, 0.9, 1, 1) -- resize band: opaque (the whole handle auto-hides, so be clear)
     h:SetEdgeTexture("EsoUI/Art/ChatWindow/chat_bg_edge.dds", 256, 256, l.CFG.edge)
     local mg = l.CFG.margin
@@ -602,6 +602,15 @@ l.createZones = function(handle)
     zones[name] = z
   end
   handle.zones = zones
+  -- move ring: a second edge-only backdrop inset by the band - semi-transparent ring, clear centre
+  local ring = handle:CreateControl("$(parent)MoveRing", CT_BACKDROP)
+  ring:SetMouseEnabled(false)
+  ring:SetCenterColor(0, 0, 0, 0)
+  ring:SetEdgeColor(0.85, 0.9, 1, 0.35)
+  ring:SetEdgeTexture("EsoUI/Art/ChatWindow/chat_bg_edge.dds", 256, 256, l.CFG.edge)
+  local band = l.CFG.edge
+  ring:SetAnchor(TOPLEFT, handle, TOPLEFT, band, band)
+  ring:SetAnchor(BOTTOMRIGHT, handle, BOTTOMRIGHT, -band, -band)
   local size, gap = l.CFG.button, l.CFG.buttonGap
   local function place(btn, i) -- i = 1 is the rightmost
     btn:SetDimensions(size, size)

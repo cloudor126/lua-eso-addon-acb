@@ -144,8 +144,9 @@ S5 首跑（owner）：`S5 armed` 有输出，enter/exit 全无——色块已�
 ### P3 设计（2026-12-06；暂定值按建议，owner 可改，全部集中在 `l.CFG` 一张表）
 
 - **衬底**：每个色块外壳的第二个子控件 `$(parent)Handle`，CT_BACKDROP，四边各外扩 24 px（owner：12 px 缩放带 + 12 px 平移环），
-  alpha 0（不 hidden）、**自身不取鼠标**；边贴图 `chat_bg_edge.dds` corner=12 就是那条亮带（边色不透明，owner：显示时要明显），中心微亮 0.10
-  （平移环保持半透明，色块边界预览可见）。色块本体永不取鼠标。显隐：淡入 150 ms / 淡出 100 ms（拖拽中忽略 exit，ADR 同）。
+  alpha 0（不 hidden）、**自身不取鼠标**；边贴图 `chat_bg_edge.dds` corner=12 就是那条亮带（边色不透明，owner：显示时要明显），**中心全透明**
+  （owner：色块区不能有任何染色，要看真实效果）；平移环由子控件 `$(parent)MoveRing` 画（只画边、半透明 0.35、内缩 12）。色块本体永不取鼠标。
+  显隐：淡入 150 ms / 淡出 100 ms（拖拽中忽略 exit，ADR 同）。
 - **命中区（事件驱动，owner 要求不用 OnUpdate）**：衬底下面 9 个透明（alpha 0）可命中的子区 `$(parent)Zone{NW,N,NE,E,SE,S,SW,W,Pan}`，
   精确铺满衬底：角 24×24，边带 12，其余平移。每个子区的 OnMouseEnter 设该区光标 + 显示；OnMouseExit 时用当时的
   `GetUIMousePosition()` 判断是否已离开衬底矩形，没离开则不动（兄弟子区/按钮的 enter 随后到），离开才隐藏 + 复位光标。
