@@ -276,7 +276,7 @@ H.test("list lines carry a clickable [#id] link; clicking pulses that block; off
   line = H.chat()[#H.chat()]
   H.expect.truthy(line:find("off-screen", 1, true), "flag in: " .. line)
   H.fireLink(link, 1)
-  H.expect.eq(H.playingCount(), 1, "off-screen block still pulses")
+  H.expect.eq(H.playingCount(), 2, "off-screen block still pulses (pulse + ring)")
   -- a stale link (block deleted meanwhile) is handled but does nothing
   H.slash("/acb", "delete 1")
   H.tick(20)
