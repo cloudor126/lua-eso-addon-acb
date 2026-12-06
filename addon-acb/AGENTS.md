@@ -118,3 +118,6 @@ mirrors the engine (MEASURED): 1-based, and it never returns a nil-named child.
 - Chat output timing: never print inside the PLAYER_ACTIVATED dispatch - the chat system creates
   its containers in its own handler and the router drops earlier messages. Defer one frame with
   `zo_callLater(fn, 0)` (LUIE: `ChatOutput:OnChatSystemPlayerActivatedDeferred`).
+- Custom fields on controls: never reuse names the mock (or any API) gives a meaning - `alpha`,
+  `hidden`, `scale`, `handlers`, `text`... The simulator's Control stores `alpha` as a value, so a
+  button stored as `handle.alpha` crashed `GetAlpha()` (burned). Prefix intent: `btnAlpha`, `fadeIn`.

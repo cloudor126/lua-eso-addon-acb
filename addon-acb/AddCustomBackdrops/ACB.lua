@@ -199,6 +199,23 @@ local function acquireView()
     bd:SetMouseEnabled(false)
     bd:SetAnchor(CENTER, c, CENTER, 0, 0)
     c.backdrop = bd
+    -- the hover handle: drawn above the colour surface (later sibling), mouse-enabled, alpha 0 (section 6)
+    local h = c:CreateControl("$(parent)Handle", CT_BACKDROP)
+    h:SetMouseEnabled(true)
+    h:SetAlpha(0)
+    h:SetCenterColor(0.85, 0.9, 1, 0.08)
+    h:SetEdgeColor(0.85, 0.9, 1, 0.9)
+    h:SetEdgeTexture("EsoUI/Art/ChatWindow/chat_bg_edge.dds", 256, 256, 3)
+    local mg = l.CFG.margin
+    h:SetAnchor(TOPLEFT, c, TOPLEFT, -mg, -mg)
+    h:SetAnchor(BOTTOMRIGHT, c, BOTTOMRIGHT, mg, mg)
+    h:SetHandler("OnMouseEnter", l.onHandleEnter)
+    h:SetHandler("OnMouseExit", l.onHandleExit)
+    h:SetHandler("OnMouseMove", l.onHandleMove)
+    h:SetHandler("OnMouseDown", l.onHandleDown)
+    h:SetHandler("OnMouseUp", l.onHandleUp)
+    c.handle = h
+    l.createButtons(h)
   end
   c:SetHidden(false)
   return c
@@ -228,6 +245,8 @@ l.applyBlock = function(b)
   bd:SetDimensions(b.w, b.h)
   bd:SetCenterColor(b.r, b.g, b.b, b.a)
   bd:SetEdgeColor(b.r, b.g, b.b, b.a)
+  c.blockId = b.id
+  l.refreshButtons(c, b)
 end
 
 ---Identification pulse for the /acb list links: three heartbeat beats of the colour surface, scaled
@@ -264,8 +283,10 @@ end
 l.removeView = function(id)
   local c = l.views[id]
   if not c then return end
+  if l.drag and l.drag.view == c then l.cancelDrag() end
   l.views[id] = nil
   c:SetHidden(true)
+  c.handle:SetAlpha(0)
   l.viewPool[#l.viewPool + 1] = c
 end
 
@@ -313,7 +334,252 @@ local function registerSceneGating()
 end
 
 --========================================
---        6-7. hover panel, editors  (TODO: phases 3-4)
+--        6. hover panel: show/hide, hit zones, drag, window-style resize, tool buttons
+--========================================
+-- Skeleton from ADR's drag handle (Layout.lua, in-game proven): the handle is transparent (alpha 0,
+-- NOT hidden - hidden controls get no mouse events) and mouse-enabled; enter/exit switch alpha and
+-- cursor; no native movable - OnUpdate recomputes the rect from the mouse delta every frame; exit
+-- during a drag is ignored. MEASURED (S5): parts covered by mouse-enabled native UI are not
+-- hittable, which is why the handle is larger than the block.
+l.CFG = {
+  margin = 12,      -- the handle extends this far beyond the block on every side
+  fadeMs = 150,     -- hover fade in
+  unfadeMs = 100,   -- hover fade out
+  edge = 6,         -- edge hit zone (px)
+  corner = 12,      -- corner hit zone (px)
+  minSize = 10,     -- design 2
+  keepVisible = 20, -- at least this much of the block stays on screen while dragging
+  button = 24,      -- tool button size
+  buttonGap = 4,    -- between buttons and the handle's top-right corner
+}
+
+local ZONE_CURSOR = {
+  nw = MOUSE_CURSOR_RESIZE_NWSE, se = MOUSE_CURSOR_RESIZE_NWSE,
+  ne = MOUSE_CURSOR_RESIZE_NESW, sw = MOUSE_CURSOR_RESIZE_NESW,
+  n = MOUSE_CURSOR_RESIZE_NS, s = MOUSE_CURSOR_RESIZE_NS,
+  e = MOUSE_CURSOR_RESIZE_EW, w = MOUSE_CURSOR_RESIZE_EW,
+  pan = MOUSE_CURSOR_PAN,
+}
+
+m.handle = {} -- pure helpers, exposed for scenarios
+
+---Hit zone of a point in the handle's local space (0,0 = handle top-left, w x h = handle size).
+---Corners beat edges, edges beat the middle.
+---@type fun(lx: number, ly: number, w: number, h: number): string
+m.handle.zoneAt = function(lx, ly, w, h)
+  local e, c = l.CFG.edge, l.CFG.corner
+  if (lx < c or lx > w - c) and (ly < c or ly > h - c) then
+    return (ly < c and "n" or "s") .. (lx < c and "w" or "e")
+  end
+  if ly < e then return "n" end
+  if ly > h - e then return "s" end
+  if lx < e then return "w" end
+  if lx > w - e then return "e" end
+  return "pan"
+end
+
+---@type fun(zone: string): number
+m.handle.cursorFor = function(zone) return ZONE_CURSOR[zone] or MOUSE_CURSOR_PAN end
+
+---The rect after dragging `zone` by (dx, dy): pan moves everything, an edge/corner moves its own
+---sides and leaves the opposite ones fixed; the minimum size clamps on the dragged side.
+---@type fun(r: {l: number, t: number, r: number, b: number}, zone: string, dx: number, dy: number): {l: number, t: number, r: number, b: number}
+m.handle.resize = function(r, zone, dx, dy)
+  local L, T, R, B = r.l, r.t, r.r, r.b
+  if zone == "pan" then return { l = L + dx, t = T + dy, r = R + dx, b = B + dy } end
+  local hasW, hasE = zone:find("w", 1, true) ~= nil, zone:find("e", 1, true) ~= nil
+   local hasN, hasS = zone:find("n", 1, true) ~= nil, zone:find("s", 1, true) ~= nil
+  if hasW then L = L + dx elseif hasE then R = R + dx end
+  if hasN then T = T + dy elseif hasS then B = B + dy end
+  local m_ = l.CFG.minSize
+  if R - L < m_ then if hasW then L = R - m_ else R = L + m_ end end
+  if B - T < m_ then if hasN then T = B - m_ else B = T + m_ end end
+  return { l = L, t = T, r = R, b = B }
+end
+
+---Shift the rect so at least CFG.keepVisible px of it stay inside the root.
+---@type fun(r: {l: number, t: number, r: number, b: number}, rootW: number, rootH: number): {l: number, t: number, r: number, b: number}
+m.handle.clamp = function(r, rootW, rootH)
+  local k = l.CFG.keepVisible
+  local dx, dy = 0, 0
+  if r.r < k then dx = k - r.r elseif r.l > rootW - k then dx = rootW - k - r.l end
+  if r.b < k then dy = k - r.b elseif r.t > rootH - k then dy = rootH - k - r.t end
+  return { l = r.l + dx, t = r.t + dy, r = r.r + dx, b = r.b + dy }
+end
+
+---Current rect of a view in root UI pixels (GetLeft etc. are scale-included: normalise).
+---@type fun(view: any): {l: number, t: number, r: number, b: number}
+local function viewRect(view)
+  local s = GuiRoot:GetScale()
+  return { l = view:GetLeft() / s, t = view:GetTop() / s, r = view:GetRight() / s, b = view:GetBottom() / s }
+end
+m.handle.viewRect = viewRect
+
+---Move/size the view's control to a rect without touching the saved data (during a drag).
+---@type fun(view: any, r: {l: number, t: number, r: number, b: number})
+local function applyRectToView(view, r)
+  local w, h = r.r - r.l, r.b - r.t
+  view:ClearAnchors()
+  view:SetAnchor(TOPLEFT, l.container, TOPLEFT, r.l, r.t)
+  view:SetDimensions(w, h)
+  view.backdrop:SetDimensions(w, h)
+end
+
+---@type fun(handle: any, mx: number, my: number): string
+local function zoneFromMouse(handle, mx, my)
+  local s = GuiRoot:GetScale()
+  local w, h = handle:GetDimensions()
+  return m.handle.zoneAt(mx - handle:GetLeft() / s, my - handle:GetTop() / s, w / s, h / s)
+end
+
+---Fade the handle in/out (two one-shot alpha timelines per handle, created on first use).
+---@type fun(handle: any, show: boolean)
+local function showHandle(handle, show)
+  if not handle.fadeIn then
+    handle.fadeIn = ANIMATION_MANAGER:CreateTimeline()
+    handle.fadeIn:InsertAnimation(ANIMATION_ALPHA, handle):SetAlphaValues(0, 1)
+    handle.fadeIn:GetFirstAnimation():SetDuration(l.CFG.fadeMs)
+    handle.fadeOut = ANIMATION_MANAGER:CreateTimeline()
+    handle.fadeOut:InsertAnimation(ANIMATION_ALPHA, handle):SetAlphaValues(1, 0)
+    handle.fadeOut:GetFirstAnimation():SetDuration(l.CFG.unfadeMs)
+  end
+  local tl, other = show and handle.fadeIn or handle.fadeOut, show and handle.fadeOut or handle.fadeIn
+  if other:IsPlaying() then other:Stop() end
+  if show and handle:GetAlpha() == 1 then return end
+  if not show and handle:GetAlpha() == 0 then return end
+  tl:PlayFromStart()
+end
+
+---@type fun(self: any)
+l.onHandleEnter = function(self)
+  local mx, my = GetUIMousePosition()
+  WINDOW_MANAGER:SetMouseCursor(m.handle.cursorFor(zoneFromMouse(self, mx, my)))
+  showHandle(self, true)
+end
+
+---@type fun(self: any)
+l.onHandleMove = function(self)
+  if l.drag then return end
+  local mx, my = GetUIMousePosition()
+  WINDOW_MANAGER:SetMouseCursor(m.handle.cursorFor(zoneFromMouse(self, mx, my)))
+end
+
+---@type fun(self: any)
+l.onHandleExit = function(self)
+  if l.drag then return end -- ADR: keep the handle while the button is held
+  WINDOW_MANAGER:SetMouseCursor(MOUSE_CURSOR_DO_NOT_CARE)
+  showHandle(self, false)
+end
+
+l.drag = nil -- { view, zone, sx, sy, rect }
+
+---@type fun(self: any, button: number)
+l.onHandleDown = function(self, button)
+  if button ~= 1 or l.drag then return end
+  local view = self:GetParent()
+  if not l.findBlock(view.blockId) then return end
+  local mx, my = GetUIMousePosition()
+  l.drag = { view = view, zone = zoneFromMouse(self, mx, my), sx = mx, sy = my, rect = viewRect(view) }
+  self:SetHandler("OnUpdate", l.onHandleUpdate)
+  showHandle(self, true) -- makes sure the fade timelines exist
+  self.fadeIn:Stop()
+  self.fadeOut:Stop()
+  self:SetAlpha(1)
+end
+
+---@type fun(self: any)
+l.onHandleUpdate = function(self)
+  local d = l.drag
+  if not d then
+    self:SetHandler("OnUpdate", nil)
+    return
+  end
+  local mx, my = GetUIMousePosition()
+  local r = m.handle.resize(d.rect, d.zone, mx - d.sx, my - d.sy)
+  local rootW, rootH = rootSize()
+  applyRectToView(d.view, m.handle.clamp(r, rootW, rootH))
+end
+
+---End the drag: the saved data changes HERE and only here (design 4: save on drag end).
+---@type fun()
+l.endDrag = function()
+  local d = l.drag
+  if not d then return end
+  l.drag = nil
+  d.view.handle:SetHandler("OnUpdate", nil)
+  local r = viewRect(d.view)
+  local rootW, rootH = rootSize()
+  local b = l.findBlock(d.view.blockId)
+  if b then
+    l.setRect(b, r.l, r.t, r.r, r.b, rootW, rootH) -- re-selects the nearest references
+    l.applyBlock(b)
+  end
+  WINDOW_MANAGER:SetMouseCursor(MOUSE_CURSOR_DO_NOT_CARE)
+end
+
+---@type fun()
+l.cancelDrag = function()
+  if not l.drag then return end
+  local d = l.drag
+  l.drag = nil
+  d.view.handle:SetHandler("OnUpdate", nil)
+  WINDOW_MANAGER:SetMouseCursor(MOUSE_CURSOR_DO_NOT_CARE)
+end
+
+---@type fun(self: any, button: number)
+l.onHandleUp = function(self, button)
+  if button ~= 1 then return end
+  l.endDrag()
+end
+
+---Tool buttons along the handle's top edge, right-aligned: colour swatch, alpha swatch, delete.
+---@type fun(handle: any)
+l.createButtons = function(handle)
+  local size, gap = l.CFG.button, l.CFG.buttonGap
+  local function place(btn, i) -- i = 1 is the rightmost
+    btn:SetDimensions(size, size)
+    btn:SetAnchor(TOPRIGHT, handle, TOPRIGHT, -(gap + (i - 1) * (size + gap)), gap)
+    btn:SetMouseEnabled(true)
+  end
+  local del = handle:CreateControl("$(parent)Delete", CT_BUTTON)
+  del:SetNormalTexture("/esoui/art/buttons/closebutton_up.dds")
+  del:SetPressedTexture("/esoui/art/buttons/closebutton_down.dds")
+  del:SetMouseOverTexture("/esoui/art/buttons/closebutton_up.dds")
+  del:SetHandler("OnMouseUp", l.onButtonDelete)
+  place(del, 1)
+  local alpha = handle:CreateControl("$(parent)Alpha", CT_BACKDROP)
+  alpha:SetCenterColor(0.6, 0.6, 0.6, 1)
+  alpha:SetEdgeColor(1, 1, 1, 0.7)
+  alpha:SetEdgeTexture("EsoUI/Art/ChatWindow/chat_bg_edge.dds", 256, 256, 1)
+  local alphaFill = alpha:CreateControl("$(parent)Fill", CT_BACKDROP)
+  alphaFill:SetAnchor(TOPLEFT, alpha, TOPLEFT, 4, 4)
+  alphaFill:SetAnchor(BOTTOMRIGHT, alpha, BOTTOMRIGHT, -4, -4)
+  alpha.fill = alphaFill
+  place(alpha, 2)
+  local colour = handle:CreateControl("$(parent)Colour", CT_BACKDROP)
+  colour:SetEdgeColor(1, 1, 1, 0.7)
+  colour:SetEdgeTexture("EsoUI/Art/ChatWindow/chat_bg_edge.dds", 256, 256, 1)
+  place(colour, 3)
+  handle.btnColour, handle.btnAlpha, handle.btnDelete = colour, alpha, del
+end
+
+---The swatches follow the block's colour/alpha (called from applyBlock).
+---@type fun(view: any, b: acb.block)
+l.refreshButtons = function(view, b)
+  local h = view.handle
+  if not h then return end
+  h.btnColour:SetCenterColor(b.r, b.g, b.b, 1)
+  h.btnAlpha.fill:SetCenterColor(b.r, b.g, b.b, b.a)
+end
+
+---@type fun(self: any, button: number, upInside: boolean)
+l.onButtonDelete = function(self, button, upInside)
+  if button ~= 1 or not upInside then return end
+  l.deleteBlockById(self:GetParent():GetParent().blockId) -- section 8
+end
+
+--========================================
+--        7. editors  (TODO: phase 4)
 --========================================
 
 --========================================
@@ -416,6 +682,15 @@ local function printHelp()
   helpRow("/acb help", t("show this help"))
 end
 
+---Delete by id from anywhere (slash command, tool button): model + view + chat reply.
+---@type fun(id: number): boolean
+l.deleteBlockById = function(id)
+  if not l.deleteBlock(id) then return false end
+  l.removeView(id)
+  printLine(string.format(t("Block #%d deleted"), id))
+  return true
+end
+
 ---@type fun(args: string)
 l.onSlash = function(args)
   args = (args or ""):gsub("^%s+", ""):gsub("%s+$", "")
@@ -446,12 +721,10 @@ l.onSlash = function(args)
       printLine(t("Usage:") .. " " .. l.USAGE)
       return
     end
-    if not l.deleteBlock(id) then
+    if not l.deleteBlockById(id) then
       printLine(string.format(t("No block #%d"), id))
       return
     end
-    l.removeView(id)
-    printLine(string.format(t("Block #%d deleted"), id))
   else
     printLine(t("Unknown command:") .. " " .. cmd .. " - " .. l.USAGE)
   end

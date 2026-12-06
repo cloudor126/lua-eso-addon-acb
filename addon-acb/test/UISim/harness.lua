@@ -83,6 +83,20 @@ function H.playingCount()
   return n
 end
 
+-- mouse / handlers (P3) ---------------------------------------------------------
+function H.mouse(x, y) E.mouseX, E.mouseY = x, y end
+function H.cursor() return WINDOW_MANAGER:GetMouseCursor() end
+function H.fire(name, handler, ...)
+  local c = assert(H.ctrl(name), "no control " .. name)
+  c:Fire(handler, ...)
+end
+function H.handlers(name)
+  local c = assert(H.ctrl(name), "no control " .. name)
+  local out = {}
+  for k in pairs(c.handlers) do out[k] = true end
+  return out
+end
+
 function H.tick(n)
   for _ = 1, (n or 1) do E.tick(100) end
 end

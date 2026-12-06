@@ -175,6 +175,11 @@ function M.tick(dt)
       u.fn()
     end
   end
+  -- per-frame control handlers (OnUpdate), as the engine fires them every frame
+  for _, c in pairs(M.controlRegistry or {}) do
+    local f = c.handlers and c.handlers.OnUpdate
+    if f then f(c) end
+  end
   if M.onTick then M.onTick() end
 end
 

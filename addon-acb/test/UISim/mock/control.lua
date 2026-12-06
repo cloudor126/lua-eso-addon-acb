@@ -286,9 +286,9 @@ function Control:SetEdgeColor(r, g, b, a) self.edgeColor = { r, g, b, a } end
 function Control:SetEdgeTexture() end
 function Control:SetMinMax() end
 function Control:SetValue() end
-function Control:SetNormalTexture() end
-function Control:SetPressedTexture() end
-function Control:SetMouseOverTexture() end
+function Control:SetNormalTexture(t) self.normalTexture = t end
+function Control:SetPressedTexture(t) self.pressedTexture = t end
+function Control:SetMouseOverTexture(t) self.mouseOverTexture = t end
 function Control:SetNormalOffset(x, y) self.normalOffset = { x, y } end
 function Control:SetPressedOffset(x, y) self.pressedOffset = { x, y } end
 function Control:SetNormalFontColor(r, g, b, a) self.normalFontColor = { r, g, b, a } end
@@ -321,7 +321,7 @@ end
 function M.WINDOW_MANAGER:CreateTopLevelWindow(name)
   return new(name, M.GuiRoot, "TOPLEVEL")
 end
-function M.WINDOW_MANAGER:SetMouseCursor() end
-function M.WINDOW_MANAGER:GetMouseCursor() return 0 end
+function M.WINDOW_MANAGER:SetMouseCursor(c) M.cursor = c end
+function M.WINDOW_MANAGER:GetMouseCursor() return M.cursor end
 
 return M
