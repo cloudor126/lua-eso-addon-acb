@@ -47,15 +47,16 @@ GuiRoot 的第一个子节点，再设 DL_BACKGROUND / tier 0 / level 0。`Contr
 
 ## 开工前验证（spike，游戏内，每条一次 /script；结果记回本文件）
 
-**S1 GuiRoot 首子插入 + 最底层**（三条，按顺序；重跑前 `/reloadui`；每条 ≤ 230 字符——聊天框上限是
-引擎默认值，源码查不到，实测 228 可过）
+**S1 GuiRoot 首子插入 + 最底层**（四条，按顺序；重跑前 `/reloadui`；每条 ≤ 230 字符——聊天框上限是
+引擎默认值，源码查不到，实测 228 可过；子控件命名用 ZOS 惯例 `$(parent)Backdrop`，不按索引找）
 ```
-/script local c=WINDOW_MANAGER:CreateTopLevelWindow("ACBProbe") c:SetDimensions(600,300) c:SetAnchor(BOTTOMLEFT,GuiRoot,BOTTOMLEFT,0,0) local b=c:CreateControl('_bd',CT_BACKDROP) b:SetAnchor(TOPLEFT) b:SetAnchor(BOTTOMRIGHT)
-/script local b=ACBProbe:GetChild(1) b:SetCenterColor(1,0,0,1) b:SetEdgeColor(1,0,0,1)
+/script local c=WINDOW_MANAGER:CreateTopLevelWindow("ACBProbe") c:SetDimensions(600,300) c:SetAnchor(BOTTOMLEFT,GuiRoot,BOTTOMLEFT,0,0)
+/script local b=ACBProbe:CreateControl("$(parent)Backdrop",CT_BACKDROP) b:SetAnchor(TOPLEFT) b:SetAnchor(BOTTOMRIGHT)
+/script ACBProbeBackdrop:SetCenterColor(1,0,0,1) ACBProbeBackdrop:SetEdgeColor(1,0,0,1)
 /script local c=ACBProbe c:SetDrawLayer(DL_BACKGROUND) c:SetDrawTier(DT_LOW) c:SetDrawLevel(0) GuiRoot:InsertChildBefore(c,GuiRoot:GetChild(1)) d("first="..GuiRoot:GetChild(1):GetName().." second="..GuiRoot:GetChild(2):GetName())
 ```
-期望：第 1 条后左下角出现白块、盖在聊天窗口**之上**（它是 GuiRoot 末子，基线）；第 2 条后变纯红；
-第 3 条后打印 `first=ACBProbe second=<原第一子>`，红块改到聊天窗口**之下**（聊天文字/背景盖在红块上）。
+期望：第 1–2 条后左下角出现白块、盖在聊天窗口**之上**（它是 GuiRoot 末子，基线）；第 3 条后变纯红；
+第 4 条后打印 `first=ACBProbe second=<原第一子>`，红块改到聊天窗口**之下**（聊天文字/背景盖在红块上）。
 不用 `CT_TEXTURE+SetColor`（无贴图是否绘制未验证）和 `SetAllPoints`（defs 与 esoui 均无此方法，用两次
 `SetAnchor`）；DrawTier 常量是 `DT_LOW=0`（DOCUMENTED）。清理：`/script ACBProbe:SetHidden(true)`。
 若红块盖住了聊天背景，方案作废，改试 `SetDrawTier` 更低值或把容器挂到 GuiRoot 之外的其他宿主。
@@ -64,7 +65,9 @@ S1 进展（2026-12-06，owner 实测）：第 1 条后出现白色方块（MEAS
 但 `ACBProbe:GetChild(1)` 为 nil；把子控件命名 `c:CreateControl('_bd',CT_BACKDROP)` 后 `GetChild(1)` 即为它、上色成功
 （MEASURED）。结论：`GetChild` 1 起始（单子控件在索引 1）；nil 名字建的子控件 `GetNumChildren()` 计入（=1）但 `GetChild`
 取不到（机制未查，不再追；ADR 用 `parent:CreateControl(nil,…)` 建的控件游戏内可见，但 ADR 从不按索引找它们）。
-规则：需要查找的子控件一律命名，或直接保留 Lua 引用、不按索引找。第 3 段待跑。
+规则：需要查找的子控件一律命名，或直接保留 Lua 引用、不按索引找。命名用 `$(parent)Backdrop` 惯例（owner 指出，
+ZOS 同法）；裸名 `_bd` 实测即全局（`d(_bd)` 有输出，MEASURED），属全局泄漏，插件里不用。GuiRoot 的原生子控件都是
+XML 命名的，第 4 条的 `GuiRoot:GetChild(1)` 仍可用。第 4 条待跑。
 
 **S2 场景机制**（同一条，五种状态各跑一次）
 ```

@@ -21,7 +21,8 @@ with the settings menu's colour picker and an alpha slider, and saved automatica
   - `AddCustomBackdrops.txt` - manifest, the truth for load order:
     `ACB.lua` -> `i18n/en.lua` -> `i18n/$(language).lua`
   - `ACB.lua` - the whole addon; the sections, in load order, are listed at the top of the file.
-    The only intended global is `_G.ACB`.
+    The only intended Lua global is `_G.ACB`. Named controls are engine-registered globals by nature - prefix
+    every control name with `ACB` (children via `"$(parent)Suffix"`) so they stay namespaced.
   - `i18n/` - language packs: `put(englishText, translation)`; English is the base pack, the
     client-language pack overrides it; every user-facing string in the code is its English key.
 - `docs/` - `design.md` and `handoff_prompt.md` are tracked; everything else under `docs/` is
@@ -91,6 +92,11 @@ a scenario needs an engine feature it lacks (scenes, cursor position, dialogs...
   Name every child you must look up (or keep its Lua reference): a child made with `c:CreateControl(nil, ...)`
   was visible but `GetChild(1)` returned nil in-game, while `c:CreateControl('_bd', ...)` was found at
   index 1 (MEASURED 2026-12-06).
+  Control naming follows ZOS (`zo_charactercreatebucket_keyboard.lua:114`): `parent:CreateControl("$(parent)Suffix", CT_...)`
+  resolves to `<ParentName>Suffix`, which is also its global name - reference it by that name or by the Lua
+  reference, never by index. A nil-named child counts in `GetNumChildren()` but `GetChild` cannot return it
+  (MEASURED 2026-12-06). A bare name registers as a bare global (`c:CreateControl('_bd', ...)` → `_G._bd`,
+  `d(_bd)` prints it - MEASURED 2026-12-06), so children always go through `$(parent)`.
 - SavedVariables: a structure/version change resets user data - ship a migration routine or do
   not change it.
 - Release compliance (esoui.com): `## DependsOn` uses `>=` with the library's `## AddOnVersion`
