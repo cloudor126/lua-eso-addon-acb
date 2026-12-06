@@ -359,6 +359,11 @@ local function registerSceneGating()
     show(self)
     if l.ensureFirst then l.ensureFirst() end -- other addons may have reordered GuiRoot meanwhile
   end
+  local hide = fragment.Hide
+  fragment.Hide = function(self)
+    hide(self)
+    if l.closeEditor then l.closeEditor() end -- the hud is going away: so is the editor
+  end
   for name in pairs(l.SCENES) do
     local scene = SCENE_MANAGER:GetScene(name)
     if scene then scene:AddFragment(fragment) end -- explicit guard: a scene may be absent in a client state
@@ -767,13 +772,178 @@ l.onZoneDoubleClick = function(self, button)
   if self.zone ~= "pan" then return end
   l.openEditor(self:GetParent():GetParent().blockId)
 end
-l.openEditor = function(id) l.editorTarget = id end -- section 7 (P4) opens the window
-m.openEditor = l.openEditor
-m.editorTarget = function() return l.editorTarget end
+m.editorTarget = function() return l.editorTarget end -- section 7 opens the window
 
 --========================================
---        7. editors  (TODO: phase 4)
+--        7. editors: the colour + opacity window
 --========================================
+-- Quasi-modal, opened by the gear button or a double-click on the move area. It appears next to the
+-- block (above its top-right corner; below when there is no room; pulled inside the screen) - never
+-- centred, so the live preview stays visible. A full-screen catcher closes it on any click outside;
+-- Esc is not ours (it opens the game menu) - owner agreed. Colour: a swatch that opens COLOR_PICKER
+-- (MEASURED S3: it calls back once on confirm, with the initial values on cancel); the editor hides
+-- while the picker is up and returns afterwards. Opacity: our own slider, live while dragging
+-- (LAM's slider only calls back on release) plus a numeric box; 0% is allowed (owner) - /acb list
+-- still finds invisible blocks. Closed when its block is deleted or the hud scene hides.
+local EDIT = "ACBEdit"
+local EDIT_W, EDIT_H = 300, 124
+l.editor = nil
+
+local function hexOf(b)
+  local function px(v) return math.floor(v * 255 + 0.5) end
+  return string.format("#%02X%02X%02X", px(b.r), px(b.g), px(b.b))
+end
+local function pctOf(a) return math.floor(a * 100 + 0.5) end
+
+---@type fun(): table
+local function buildEditor()
+  local root = WINDOW_MANAGER:CreateTopLevelWindow(EDIT)
+  root:SetAnchor(TOPLEFT, GuiRoot, TOPLEFT, 0, 0)
+  root:SetAnchor(BOTTOMRIGHT, GuiRoot, BOTTOMRIGHT, 0, 0)
+  root:SetMouseEnabled(true)
+  root:SetDrawLayer(DL_CONTROLS) -- above the HUD and the chat; the colour picker (its own window) replaces it
+  root:SetDrawTier(DT_HIGH)
+  root:SetDrawLevel(0)
+  root:SetHidden(true)
+  root:SetHandler("OnMouseUp", function(_, button) if button == 1 then l.closeEditor() end end)
+  local box = root:CreateControl("$(parent)Box", CT_BACKDROP)
+  box:SetDimensions(EDIT_W, EDIT_H)
+  box:SetCenterColor(0.06, 0.06, 0.06, 0.96)
+  box:SetEdgeColor(0.85, 0.9, 1, 0.9)
+  box:SetMouseEnabled(true) -- swallows clicks inside the box
+  local function label(name, x, y, w)
+    local c = box:CreateControl("$(parent)" .. name, CT_LABEL)
+    c:SetFont("$(MEDIUM_FONT)|$(KB_14)|soft-shadow-thin")
+    c:SetColor(1, 1, 1, 1)
+    c:SetAnchor(TOPLEFT, box, TOPLEFT, x, y)
+    c:SetDimensions(w, 20)
+    return c
+  end
+  local title = label("Title", 12, 8, 220)
+  title:SetFont("$(BOLD_FONT)|$(KB_18)|soft-shadow-thin")
+  local close = box:CreateControl("$(parent)Close", CT_BUTTON)
+  close:SetNormalTexture("EsoUI/Art/Buttons/edit_cancel_up.dds")
+  close:SetPressedTexture("EsoUI/Art/Buttons/edit_cancel_down.dds")
+  close:SetMouseOverTexture("EsoUI/Art/Buttons/edit_cancel_over.dds")
+  close:SetDimensions(24, 24)
+  close:SetAnchor(TOPRIGHT, box, TOPRIGHT, -6, -6)
+  close:SetMouseEnabled(true)
+  close:SetHandler("OnMouseUp", function(_, button, upInside) if button == 1 and upInside then l.closeEditor() end end)
+  label("ColourLabel", 12, 44, 60)
+  local swatch = box:CreateControl("$(parent)Swatch", CT_BACKDROP)
+  swatch:SetDimensions(48, 22)
+  swatch:SetAnchor(TOPLEFT, box, TOPLEFT, 76, 42)
+  swatch:SetEdgeColor(1, 1, 1, 0.9)
+  swatch:SetMouseEnabled(true)
+  swatch:SetHandler("OnMouseUp", function(_, button, upInside) if button == 1 and upInside then l.openPicker() end end)
+  local hex = label("Hex", 132, 44, 90)
+  label("AlphaLabel", 12, 78, 60)
+  local slider = box:CreateControl("$(parent)AlphaSlider", CT_SLIDER) -- LAM's recipe (controls/slider.lua)
+  slider:SetDimensions(120, 16)
+  slider:SetAnchor(TOPLEFT, box, TOPLEFT, 76, 76)
+  slider:SetThumbTexture("EsoUI/Art/Miscellaneous/scrollbox_elevator.dds", "EsoUI/Art/Miscellaneous/scrollbox_elevator_disabled.dds", nil, 8, 16)
+  slider:SetMinMax(0, 100)
+  slider:SetValueStep(1)
+  slider:SetHandler("OnValueChanged", function(_, value, reason)
+    if reason == EVENT_REASON_SOFTWARE then return end
+    l.setAlpha(value)
+  end)
+  local valueLabel = label("AlphaValue", 200, 78, 40)
+  local valueBg = box:CreateControlFromVirtual("$(parent)AlphaValueBG", "ZO_EditBackdrop")
+  valueBg:SetDimensions(48, 22)
+  valueBg:SetAnchor(TOPLEFT, box, TOPLEFT, 242, 74)
+  local edit = valueBg:CreateControlFromVirtual("$(parent)AlphaValueBox", "ZO_DefaultEditForBackdrop")
+  edit:SetMaxInputChars(3)
+  edit:SetHandler("OnEnter", function(self) l.setAlphaFromText(self:GetText()) end)
+  edit:SetHandler("OnFocusLost", function(self) l.setAlphaFromText(self:GetText()) end)
+  l.editor = { root = root, box = box, title = title, swatch = swatch, hex = hex, slider = slider,
+    valueLabel = valueLabel, edit = edit, blockId = nil }
+  return l.editor
+end
+
+---Reflect the block in the editor (slider/edit box re-set only when `syncInputs`).
+---@type fun(b: acb.block, syncInputs: boolean)
+l.refreshEditor = function(b, syncInputs)
+  local e = l.editor
+  if not e then return end
+  e.swatch:SetCenterColor(b.r, b.g, b.b, 1)
+  e.hex:SetText(hexOf(b))
+  local p = pctOf(b.a)
+  e.valueLabel:SetText(p .. "%")
+  if syncInputs then
+    e.slider:SetValue(p) -- software: the handler ignores it
+    e.edit:SetText(tostring(p))
+  end
+end
+
+---@type fun(value: number)  -- slider, 0..100, live
+l.setAlpha = function(value)
+  local e = l.editor
+  local b = e and l.findBlock(e.blockId)
+  if not b then return end
+  b.a = zo_clamp(value, 0, 100) / 100
+  l.applyBlock(b)
+  l.refreshEditor(b, false)
+end
+
+---@type fun(text: string)  -- the numeric box (Enter / focus lost)
+l.setAlphaFromText = function(text)
+  local e = l.editor
+  local b = e and l.findBlock(e.blockId)
+  if not b then return end
+  local v = tonumber(text)
+  if v then
+    v = zo_clamp(math.floor(v + 0.5), 0, 100)
+    b.a = v / 100
+    l.applyBlock(b)
+  end
+  l.refreshEditor(b, true) -- shows the clamped value again
+end
+
+---@type fun(id: number)
+l.openEditor = function(id)
+  local b = l.findBlock(id)
+  if not b then return end
+  local e = l.editor or buildEditor()
+  l.editorTarget = id
+  e.blockId = id
+  e.title:SetText(string.format(t("Edit block #%d"), id))
+  l.refreshEditor(b, true)
+  local rootW, rootH = rootSize()
+  local lt, tp, rg, bt = l.rectOf(b, rootW, rootH)
+  local x, y = rg - EDIT_W, tp - l.CFG.margin - 4 - EDIT_H -- above the handle, right-aligned to the block
+  if y < 8 then y = bt + l.CFG.margin + 4 end -- no room above: below
+  if x < 8 then x = 8 elseif x + EDIT_W > rootW - 8 then x = rootW - 8 - EDIT_W end
+  if y + EDIT_H > rootH - 8 then y = rootH - 8 - EDIT_H end
+  e.box:ClearAnchors()
+  e.box:SetAnchor(TOPLEFT, GuiRoot, TOPLEFT, x, y)
+  e.root:SetHidden(false)
+end
+m.openEditor = l.openEditor
+
+---@type fun()
+l.closeEditor = function()
+  l.editorTarget = nil
+  if l.editor then l.editor.root:SetHidden(true) end
+end
+
+---@type fun()
+l.openPicker = function()
+  local e = l.editor
+  local b = e and l.findBlock(e.blockId)
+  if not b then return end
+  local r0, g0, b0, a0 = b.r, b.g, b.b, b.a
+  e.root:SetHidden(true) -- the picker has its own window; keep ours out of its way
+  COLOR_PICKER:Show(function(r, g, bb, a)
+    local blk = l.findBlock(e.blockId) -- cancel calls back with the initial values: a no-op change
+    if blk then
+      blk.r, blk.g, blk.b, blk.a = r, g, bb, a
+      l.applyBlock(blk)
+      l.refreshEditor(blk, true)
+    end
+    if l.findBlock(e.blockId) then e.root:SetHidden(false) end
+  end, r0, g0, b0, a0)
+end
 
 --========================================
 --        8. settings panel + slash commands
@@ -903,6 +1073,7 @@ end
 ---@type fun(id: number): boolean
 l.deleteBlockById = function(id)
   if not l.deleteBlock(id) then return false end
+  if l.editor and l.editor.blockId == id then l.closeEditor() end
   l.removeView(id)
   printLine(string.format(t("Block #%d deleted"), id))
   return true

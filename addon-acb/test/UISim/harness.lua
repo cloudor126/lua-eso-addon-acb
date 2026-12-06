@@ -47,6 +47,7 @@ function H.reset(opts)
   C.GuiRoot:SetDimensions(C.rootW, C.rootH)
   GuiRoot = C.GuiRoot
   E.controlRegistry = C.registry
+  E.picker = nil
   LINK_HANDLER.callbacks, CALLBACK_MANAGER.callbacks = {}, {} -- a reload starts with fresh callback registries
   S.reset()
   if opts.freshStart then S.show("hud") end -- a fresh client start shows hud BEFORE the addons load
@@ -97,6 +98,10 @@ function H.handlers(name)
   return out
 end
 function H.tooltip() return InformationTooltip.text end
+-- colour picker (P4): the pending picker dialog, confirm/cancel like the game
+function H.picker() return E.picker end
+function H.pickerConfirm(r, g, b, a) E.pickerConfirm(r, g, b, a); H.tick(1) end
+function H.pickerCancel() E.pickerCancel(); H.tick(1) end
 function H.tooltipOwner() return InformationTooltip.owner end
 
 function H.tick(n)

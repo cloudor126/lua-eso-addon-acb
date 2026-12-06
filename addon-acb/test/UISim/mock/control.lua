@@ -238,6 +238,23 @@ function Control:GetChild(i)
   return nil
 end
 function Control:CreateControl(name, ctype) return new(name, self, ctype) end
+function Control:CreateControlFromVirtual(name, template)
+  local c = new(name, self, nil)
+  local apply = rawget(_G, "ApplyTemplateToControl") -- optional in the mock (strict globals)
+  if apply then apply(c, template) end
+  return c
+end
+-- slider (esoui/LAM usage); SetValue is software and tells the handler why
+function Control:SetThumbTexture(...) self.thumbTexture = { ... } end
+function Control:SetMinMax(lo, hi) self.min, self.max = lo, hi end
+function Control:SetValueStep(step) self.step = step end
+function Control:SetValue(v)
+  self.value = v
+  if self.handlers.OnValueChanged then self.handlers.OnValueChanged(self, v, EVENT_REASON_SOFTWARE) end
+end
+function Control:GetValue() return self.value end
+function Control:SetMaxInputChars(n) self.maxInputChars = n end
+function Control:LoseFocus() self.focused = false end
 function Control:GetName() return self.name or "" end
 function Control:GetNamedChild(suffix)
   local full = self.name .. suffix
@@ -308,8 +325,6 @@ function Control:SetBlendMode() end
 function Control:SetCenterColor(r, g, b, a) self.centerColor = { r, g, b, a } end
 function Control:SetEdgeColor(r, g, b, a) self.edgeColor = { r, g, b, a } end
 function Control:SetEdgeTexture(file, w, h, corner) self.edgeTexture = { file, w, h, corner } end
-function Control:SetMinMax() end
-function Control:SetValue() end
 function Control:SetNormalTexture(t) self.normalTexture = t end
 function Control:SetPressedTexture(t) self.pressedTexture = t end
 function Control:SetMouseOverTexture(t) self.mouseOverTexture = t end
@@ -339,7 +354,8 @@ function M.WINDOW_MANAGER:CreateControl(name, parent, ctype)
 end
 function M.WINDOW_MANAGER:CreateControlFromVirtual(name, parent, template)
   local c = new(name, parent, nil)
-  if ApplyTemplateToControl then ApplyTemplateToControl(c, template) end
+  local apply = rawget(_G, "ApplyTemplateToControl") -- optional in the mock (strict globals)
+  if apply then apply(c, template) end
   return c
 end
 function M.WINDOW_MANAGER:CreateTopLevelWindow(name)

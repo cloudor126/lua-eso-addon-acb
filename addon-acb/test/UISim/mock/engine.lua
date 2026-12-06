@@ -414,6 +414,21 @@ setmetatable(_G, {
 })
 
 function ZO_Dialogs_ShowDialog() end
+-- COLOR_PICKER (esoui zo_colorpicker_shared.lua): Show(cb, r, g, b, a); the callback fires ONCE, on
+-- confirm with the chosen values or on cancel with the initial ones (MEASURED in spike S3)
+COLOR_PICKER = {}
+function COLOR_PICKER:Show(cb, r, g, b, a)
+  M.picker = { cb = cb, r = r, g = g, b = b, a = a }
+end
+function COLOR_PICKER:IsShown() return M.picker ~= nil end
+function M.pickerConfirm(r, g, b, a)
+  local p = M.picker; M.picker = nil
+  if p then p.cb(r, g, b, a) end
+end
+function M.pickerCancel()
+  local p = M.picker; M.picker = nil
+  if p then p.cb(p.r, p.g, p.b, p.a) end
+end
 function IsSlotToggled() return false end
 function GetAbilityTargetType() return 0 end
 function GetAbilityCastTime() return 0 end
