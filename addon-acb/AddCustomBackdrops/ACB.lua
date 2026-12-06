@@ -204,8 +204,8 @@ local function acquireView()
     local h = c:CreateControl("$(parent)Handle", CT_BACKDROP)
     h:SetMouseEnabled(false)
     h:SetAlpha(0)
-    h:SetCenterColor(0.85, 0.9, 1, 0.08)
-    h:SetEdgeColor(0.85, 0.9, 1, 0.55)
+    h:SetCenterColor(0.85, 0.9, 1, 0.10) -- move ring + block area: faint, the block's edge stays visible
+    h:SetEdgeColor(0.85, 0.9, 1, 1) -- resize band: opaque (the whole handle auto-hides, so be clear)
     h:SetEdgeTexture("EsoUI/Art/ChatWindow/chat_bg_edge.dds", 256, 256, l.CFG.edge)
     local mg = l.CFG.margin
     h:SetAnchor(TOPLEFT, c, TOPLEFT, -mg, -mg)
@@ -616,19 +616,40 @@ l.createZones = function(handle)
   del:SetMouseOverTexture("/esoui/art/buttons/closebutton_up.dds")
   del:SetHandler("OnMouseUp", l.onButtonDelete)
   place(del, 1)
-  local alpha = handle:CreateControl("$(parent)Alpha", CT_BACKDROP)
-  alpha:SetCenterColor(0.6, 0.6, 0.6, 1)
-  alpha:SetEdgeColor(1, 1, 1, 0.9)
-  alpha:SetEdgeTexture("EsoUI/Art/ChatWindow/chat_bg_edge.dds", 256, 256, 3)
-  local alphaFill = alpha:CreateControl("$(parent)Fill", CT_BACKDROP)
-  alphaFill:SetAnchor(TOPLEFT, alpha, TOPLEFT, 4, 4)
-  alphaFill:SetAnchor(BOTTOMRIGHT, alpha, BOTTOMRIGHT, -4, -4)
-  alpha.fill = alphaFill
-  place(alpha, 2)
-  local colour = handle:CreateControl("$(parent)Colour", CT_BACKDROP)
-  colour:SetEdgeColor(1, 1, 1, 0.9)
-  colour:SetEdgeTexture("EsoUI/Art/ChatWindow/chat_bg_edge.dds", 256, 256, 3)
-  place(colour, 3)
+  -- colour / alpha: the colour picker's swatch frame (zo_colorpicker_keyboard.xml) as the icon,
+  -- with the block's current colour inside - a live swatch that still reads as a button
+  local function buttonContainer(name, i)
+    local c = handle:CreateControl("$(parent)" .. name, CT_BACKDROP)
+    c:SetCenterColor(0, 0, 0, 0) -- transparent; hit-tested by its rect, the children draw the icon
+    c:SetEdgeColor(0, 0, 0, 0)
+    place(c, i)
+    return c
+  end
+  local function inset(c, name, l, t, r, b)
+    local x = c:CreateControl("$(parent)" .. name, CT_BACKDROP)
+    x:SetMouseEnabled(false)
+    x:SetEdgeColor(0, 0, 0, 0)
+    x:SetAnchor(TOPLEFT, c, TOPLEFT, l, t)
+    x:SetAnchor(BOTTOMRIGHT, c, BOTTOMRIGHT, -r, -b)
+    return x
+  end
+  local function icon(c)
+    local t = c:CreateControl("$(parent)Icon", CT_TEXTURE)
+    t:SetMouseEnabled(false)
+    t:SetTexture("EsoUI/Art/Miscellaneous/colorPicker_swatchFrame.dds")
+    t:SetAnchor(TOPLEFT, c, TOPLEFT, 0, 0)
+    t:SetAnchor(BOTTOMRIGHT, c, BOTTOMRIGHT, 0, 0)
+    return t
+  end
+  local alpha = buttonContainer("Alpha", 2)
+  inset(alpha, "Backing", 5, 5, 5, 5):SetCenterColor(0.55, 0.55, 0.55, 1)
+  alpha.fill = inset(alpha, "Fill", 5, 12, 5, 5) -- the lower half: "how full" the swatch is = opacity
+  alpha.fill:SetCenterColor(0.12, 0.12, 0.12, 0.8)
+  icon(alpha)
+  local colour = buttonContainer("Colour", 3)
+  colour.fill = inset(colour, "Fill", 5, 5, 5, 5)
+  colour.fill:SetCenterColor(0.12, 0.12, 0.12, 1)
+  icon(colour)
   handle.btnColour, handle.btnAlpha, handle.btnDelete = colour, alpha, del
 end
 
@@ -637,7 +658,7 @@ end
 l.refreshButtons = function(view, b)
   local h = view.handle
   if not h then return end
-  h.btnColour:SetCenterColor(b.r, b.g, b.b, 1)
+  h.btnColour.fill:SetCenterColor(b.r, b.g, b.b, 1)
   h.btnAlpha.fill:SetCenterColor(b.r, b.g, b.b, b.a)
 end
 

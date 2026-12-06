@@ -144,8 +144,8 @@ S5 首跑（owner）：`S5 armed` 有输出，enter/exit 全无——色块已�
 ### P3 设计（2026-12-06；暂定值按建议，owner 可改，全部集中在 `l.CFG` 一张表）
 
 - **衬底**：每个色块外壳的第二个子控件 `$(parent)Handle`，CT_BACKDROP，四边各外扩 24 px（owner：12 px 缩放带 + 12 px 平移环），
-  alpha 0（不 hidden）、**自身不取鼠标**；边贴图 `chat_bg_edge.dds` corner=12 就是那条亮带，中心微亮。色块本体永不取鼠标。
-  显隐：淡入 150 ms / 淡出 100 ms（拖拽中忽略 exit，ADR 同）。
+  alpha 0（不 hidden）、**自身不取鼠标**；边贴图 `chat_bg_edge.dds` corner=12 就是那条亮带（边色不透明，owner：显示时要明显），中心微亮 0.10
+  （平移环保持半透明，色块边界预览可见）。色块本体永不取鼠标。显隐：淡入 150 ms / 淡出 100 ms（拖拽中忽略 exit，ADR 同）。
 - **命中区（事件驱动，owner 要求不用 OnUpdate）**：衬底下面 9 个透明（alpha 0）可命中的子区 `$(parent)Zone{NW,N,NE,E,SE,S,SW,W,Pan}`，
   精确铺满衬底：角 24×24，边带 12，其余平移。每个子区的 OnMouseEnter 设该区光标 + 显示；OnMouseExit 时用当时的
   `GetUIMousePosition()` 判断是否已离开衬底矩形，没离开则不动（兄弟子区/按钮的 enter 随后到），离开才隐藏 + 复位光标。
@@ -154,7 +154,9 @@ S5 首跑（owner）：`S5 armed` 有输出，enter/exit 全无——色块已�
   记起始鼠标与矩形，**仅在按住期间**给衬底挂 OnUpdate 按位移重算——pan = 整体平移，边/角 = 对边固定改尺寸，最小 10 px，
   至少 20 px 留在屏内；期间只改控件（临时 TOPLEFT 锚点 + 尺寸），不动数据；OnMouseUp → 撤 OnUpdate，`setRect`（重选参考点）
   + `applyBlock`，SV 即时写入（设计 4）；然后一次性判断鼠标：在按钮上→箭头，在子区上→该区光标，在衬底外→隐藏。
-- **工具按钮**：衬底的子控件，上沿右侧一排 24×24：颜色 / 透明度 / 删除（最右）。图标 P4 一起定。
+- **工具按钮**：衬底的子控件，上沿右侧一排 24×24：颜色 / 透明度 / 删除（最右）。颜色、透明度用 ZOS 取色器的色板框贴图
+  `colorPicker_swatchFrame.dds` 做图标（esoui zo_colorpicker_keyboard.xml 引用），框内填当前色；透明度填下半（半杯水）；删除用 ADR 验证过的
+  closebutton 贴图。弹窗 P4。
 - **P3 场景（模拟器）**：命中区判定表；平移后 setRect 与参考点重选；四边/四角各自固定对边 + 最小尺寸 + 屏内夹取；
   保存时机（拖动中 SV 不变、松手才变）；拖拽中 OnMouseExit 不隐藏。引擎事实（命中与原生 UI 的上下关系）已由 S5 关闭。
 

@@ -39,6 +39,7 @@ H.test("handle: second child of the wrapper (drawn above the surface), extends t
   H.expect.falsy(view:IsMouseEnabled(), "wrapper takes no mouse")
   H.expect.falsy(view.backdrop:IsMouseEnabled(), "colour surface takes no mouse")
   H.expect.eq(h.edgeTexture[4], BAND, "the edge texture IS the resize band")
+  H.expect.eq(h.edgeColor[4], 1, "resize band opaque (owner)"); H.expect.truthy(h.centerColor[4] < 0.2, "move area faint")
   local hs = H.handlers(H1)
   H.expect.falsy(hs.OnMouseEnter or hs.OnMouseExit or hs.OnMouseDown or hs.OnMouseUp or hs.OnUpdate or hs.OnMouseMove, "no handlers on the handle")
   -- zones: exact tiling of (576,376)-(924,624) with band 12 and corner 24
@@ -82,11 +83,16 @@ H.test("tool buttons: 24x24 along the handle's top edge, right-aligned, delete r
   end
   H.expect.truthy(del.normalTexture:find("closebutton_up", 1, true), "delete uses the close button texture")
   H.expect.truthy(H.handlers(del:GetName()).OnMouseUp, "delete clickable")
-  H.expect.eq(colour.edgeTexture[4], 3, "colour swatch: visible 3 px frame")
-  H.expect.eq(alpha.edgeTexture[4], 3, "alpha swatch: visible 3 px frame")
-  H.expect.eq(colour.centerColor[1], b.r, "colour swatch shows the colour")
-  H.expect.eq(colour.centerColor[4], 1, "colour swatch opaque")
-  H.expect.eq(H.ctrl(H1 .. "AlphaFill").centerColor[4], b.a, "alpha swatch shows the alpha")
+  H.expect.truthy(H.ctrl(H1 .. "ColourIcon").texture:find("colorPicker_swatchFrame", 1, true), "colour button: the colour picker's swatch frame icon")
+  H.expect.truthy(H.ctrl(H1 .. "AlphaIcon").texture:find("colorPicker_swatchFrame", 1, true), "alpha button: same frame icon")
+  H.expect.eq(H.ctrl(H1 .. "ColourFill").centerColor[1], b.r, "colour swatch fill shows the colour")
+  H.expect.eq(H.ctrl(H1 .. "ColourFill").centerColor[4], 1, "colour swatch fill opaque")
+  H.expect.eq(H.ctrl(H1 .. "AlphaFill").centerColor[4], b.a, "alpha swatch fill shows the alpha")
+  local _, ft, _, fb = rect(H1 .. "AlphaFill"); local _, at, _, ab = rect(H1 .. "Alpha")
+  H.expect.eq(ft, at + 12, "alpha fill is the lower half (a half-full glass)"); H.expect.eq(fb, ab - 5)
+  for _, n in ipairs({ "ColourFill", "ColourIcon", "AlphaBacking", "AlphaFill", "AlphaIcon" }) do
+    H.expect.falsy(H.ctrl(H1 .. n):IsMouseEnabled(), n .. " does not take the mouse (the button does)")
+  end
   H.expect.falsy(H.handlers(colour:GetName()).OnMouseUp, "colour editor arrives in P4")
 end)
 
