@@ -25,7 +25,8 @@
 6. **新色块默认。** 屏幕中央 300×200，深灰 (0.12, 0.12, 0.12)，不透明度 80%。
 7. **i18n。** ADR 模式：英文原文即 key，`i18n/en.lua` 是基础包，`i18n/$(language).lua` 覆盖；
    zh 必须有；其余 6 种客户端语言为空桩（空 = 英文）。
-8. **目录。** `C:/git/github.com/lua-eso-addon-acb/addon-acb`，远端 `lua-eso-addon-acb/addon-acb`；
+8. **目录。** git 根 `C:/git/github.com/lua-eso-addon-acb`，项目根 `addon-acb/`（文件不动）；远端
+   `cloudor126/lua-eso-addon-acb`（与 ADR 同模式）；
    esoui 插件 ID 建页后填入 `build.gradle` 的 `ext.addonId`。
 
 命令：`/acb`（帮助）、`/acb add`、`/acb list`、`/acb delete <n>`；
@@ -37,7 +38,7 @@ LAM 面板 "Add Custom Backdrops"：色块列表（颜色 / 透明度 / 删除�
 树序（depth-first + 创建顺序）；原生窗口的背景纹理也在 DL_BACKGROUND(0)。我们的容器若在 GuiRoot
 子序里靠后，同层同级时按树序盖在原生背景/边框之上。
 
-候选方案（S1 验证）：`GuiRoot:InsertChildBefore(container, GuiRoot:GetChild(0))` 把容器插成
+候选方案（S1 验证）：`GuiRoot:InsertChildBefore(container, GuiRoot:GetChild(1))` 把容器插成
 GuiRoot 的第一个子节点，再设 DL_BACKGROUND / tier 0 / level 0。`Control:InsertChildBefore`
 在 ADR 已在游戏内使用（`Layout.lua` 把衬底插到 `KeybindBG` 之前）。
 
@@ -46,34 +47,46 @@ GuiRoot 的第一个子节点，再设 DL_BACKGROUND / tier 0 / level 0。`Contr
 
 ## 开工前验证（spike，游戏内，每条一次 /script；结果记回本文件）
 
-**S1 GuiRoot 首子插入 + 最底层**
+**S1 GuiRoot 首子插入 + 最底层**（三条，按顺序；重跑前 `/reloadui`；每条 ≤ 222 字符——聊天框上限是
+引擎默认值，源码查不到）
 ```
-/script local c=WINDOW_MANAGER:CreateTopLevelWindow("ACBProbe") c:SetDimensions(600,300) c:SetAnchor(BOTTOMLEFT,GuiRoot,BOTTOMLEFT,0,0) local t=WINDOW_MANAGER:CreateControl(nil,c,CT_TEXTURE) t:SetAllPoints(c) t:SetColor(1,0,0,1) c:SetDrawLayer(DL_BACKGROUND) c:SetDrawTier(0) c:SetDrawLevel(0) GuiRoot:InsertChildBefore(c,GuiRoot:GetChild(0)) d("first="..GuiRoot:GetChild(0):GetName().." children="..GuiRoot:GetNumChildren())
+/script local c=WINDOW_MANAGER:CreateTopLevelWindow("ACBProbe") c:SetDimensions(600,300) c:SetAnchor(BOTTOMLEFT,GuiRoot,BOTTOMLEFT,0,0) local b=c:CreateControl(nil,CT_BACKDROP) b:SetAnchor(TOPLEFT) b:SetAnchor(BOTTOMRIGHT)
+/script local b=ACBProbe:GetChild(1) b:SetCenterColor(1,0,0,1) b:SetEdgeColor(1,0,0,1)
+/script local c=ACBProbe c:SetDrawLayer(DL_BACKGROUND) c:SetDrawTier(DT_LOW) c:SetDrawLevel(0) GuiRoot:InsertChildBefore(c,GuiRoot:GetChild(1)) d("first="..GuiRoot:GetChild(1):GetName().." second="..GuiRoot:GetChild(2):GetName())
 ```
-期望：聊天栏打印 `first=ACBProbe ...`；屏幕左下角红块在聊天窗口**之下**（聊天文字/背景盖在红块上）。
-清理：`/script ACBProbe:SetHidden(true)`。若红块盖住了聊天背景，方案作废，改试 `SetDrawTier` 更低值
-或把容器挂到 GuiRoot 之外的其他宿主（记录实测结果）。
+期望：第 1 条后左下角出现白块、盖在聊天窗口**之上**（它是 GuiRoot 末子，基线）；第 2 条后变纯红；
+第 3 条后打印 `first=ACBProbe second=<原第一子>`，红块改到聊天窗口**之下**（聊天文字/背景盖在红块上）。
+不用 `CT_TEXTURE+SetColor`（无贴图是否绘制未验证）和 `SetAllPoints`（defs 与 esoui 均无此方法，用两次
+`SetAnchor`）；DrawTier 常量是 `DT_LOW=0`（DOCUMENTED）。清理：`/script ACBProbe:SetHidden(true)`。
+若红块盖住了聊天背景，方案作废，改试 `SetDrawTier` 更低值或把容器挂到 GuiRoot 之外的其他宿主。
 
-**S2 场景机制**
+S1 进展（2026-12-06）：第 1 条后出现白色方块（MEASURED：`CT_BACKDROP` 新建默认白色不透明，无贴图实心可画；
+位置/大小待确认）。第 2 条报 nil：`ACBProbe:GetChild(1)` 为 nil。Lua 生态按 1 起始（ZOS 源码
+`for i = 1, n`），不要从单个 nil 推断 0 起始；待跑
+`/script d("n="..ACBProbe:GetNumChildren().." c0="..tostring(ACBProbe:GetChild(0)~=nil).." c1="..tostring(ACBProbe:GetChild(1)~=nil))`
+区分"子控件不存在"与索引问题。
+
+**S2 场景机制**（同一条，五种状态各跑一次）
 ```
-/script d("current="..SCENE_MANAGER.currentScene:GetName())
+/script d("cur="..tostring(SCENE_MANAGER:GetCurrentSceneName()).." hud="..tostring(SCENE_MANAGER:IsShowing("hud")).." hudui="..tostring(SCENE_MANAGER:IsShowing("hudui")))
 ```
-分别在：普通游戏状态、打开地图、打开背包、与 NPC 对话、按住 Alt 自由鼠标 时各跑一次，记下场景名。
-再列出全部场景名（字段名 `scenes` 若报错，在 `esoui/common/zo_scenes/` 的 scenemanager 源码里找真实字段）：
-```
-/script local n={} for k in pairs(SCENE_MANAGER.scenes) do n[#n+1]=k end table.sort(n) d(table.concat(n," "))
-```
-实现时优先用场景片段（`hudScene:AddFragment(fragment)`，fragment 的 Show/Hide 控制容器显隐），
-而不是 RegisterForEvent。
+状态：① 世界里什么都不开　② 打开地图　③ 打开背包　④ 与 NPC 对话　⑤ Esc 系统菜单。（按住 Alt 时无法打字，去掉。）
+字段/访问器均 DOCUMENTED（`libraries/zo_scene/zo_scenemanager_base.lua`）：`scenes` 表、`currentScene`、
+`GetCurrentSceneName()`、`IsShowing(name)`；HUD 场景名 `"hud"`，UI 场景的 base scene 是 `"hudui"`
+（`ingame/scenes/hudscene.lua:258`）。全部场景名从 `esoui/ingame/scenes/*.lua` 离线取，不必游戏内 dump。
+实现时用场景片段：`SCENE_MANAGER:GetScene("hud"):AddFragment(ZO_SimpleSceneFragment:New(container))`
+（`zo_scenefragmenttemplates.lua`，DOCUMENTED），不用 RegisterForEvent。
 
 **S3 取色器能否输入色值**
-本地 esoui 源码 `esoui/common/zo_colorpicker/keyboard/zo_colorpicker_keyboard.xml` 只见滑条
-（Value 竖滑条、Alpha 横滑条），未见 EditBox。游戏内打开看一眼：
+本地 esoui 源码（DOCUMENTED）：键盘版取色器有 Red/Green/Blue/Alpha 四个 `ZO_EditSpinner` 数值框
+（`zo_colorpicker_keyboard.xml:84-93`，无十六进制输入）；回调**只在 `Confirm()` 触发一次**，取消时用
+初始色回调（`zo_colorpicker_shared.lua:103-115`），拖滑条过程中不回调——"所见即所得实时生效"要据此
+重新定义（确认即生效，或自建取色器）。游戏内确认：数值框能否键入、预览是否立刻变、是否模态：
 ```
 /script COLOR_PICKER:Show(function(r,g,b,a) d(string.format("%.2f %.2f %.2f %.2f",r,g,b,a)) end,0.5,0.2,0.1,0.8)
 ```
-若不能输入，自建一个小的 EditBox（十六进制 #RRGGBB）挂在弹窗里；LAM 的 `colorpicker` 控件就是
-调用 `COLOR_PICKER:Show(cb, r, g, b, a)`（本地 LAM 源码 controls/colorpicker.lua:85-87，DOCUMENTED）。
+若要有十六进制输入或拖动实时预览，自建小弹窗；LAM 的 `colorpicker` 控件就是调用
+`COLOR_PICKER:Show(cb, r, g, b, a)`（本地 LAM 源码 controls/colorpicker.lua:85-87，DOCUMENTED），同样只在确认时回调。
 
 **S4 LAM 独立控件**：`LAMCreateControl[type](parent, widgetData)`（本地 LAM 源码 LibAddonMenu-2.0.lua:744/901，
 DOCUMENTED 存在）。弹窗里的颜色/透明度控件用它创建；widgetData 需要哪些字段（name/getFunc/setFunc/

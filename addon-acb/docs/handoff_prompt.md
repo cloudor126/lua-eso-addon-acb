@@ -7,7 +7,7 @@
 
 ## 背景（已在前一个会话完成）
 
-- 脚手架已就位并提交（`ba2c589`）：`AddCustomBackdrops/`（清单、`ACB.lua` 单文件骨架、
+- 脚手架已就位并提交（`7c9d3a5`，历史为迁 git 根重写前的 `ba2c589`）：`AddCustomBackdrops/`（清单、`ACB.lua` 单文件骨架、
   i18n 基础包 en + zh + 6 个空桩）、与 ADR 同款的 `build.gradle`（esoui ID 占位 0）、
   `.luarc.json`、模拟器 `test/UISim`（冒烟场景 2/2 通过，LuaLS 0 警告，`gradle installToLive` 可用）。
 - 需求已全部拍板，写在 `docs/design.md` 的"已拍板的需求"1–8 条，不要再问我这些；与文档冲突时以文档为准，

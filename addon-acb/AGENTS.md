@@ -84,6 +84,10 @@ a scenario needs an engine feature it lacks (scenes, cursor position, dialogs...
   what we change, when the native system re-applies it, when we re-assert, when we stand down.
   A state that needs constant re-assertion is a design smell; the fix is structural.
 - Lua 5.1: no `\x` escapes; never use `#`/numeric-for on non-sequential tables.
+- Indices are 1-based throughout the Lua ecosystem, including ESO's `Control:GetChild(i)` (ZOS iterates
+  `for i = 1, control:GetNumChildren()`). 0 is never a valid index. A nil at index 1 means the child does
+  not exist - check `GetNumChildren()` before theorising about the base, and never label such a guess
+  MEASURED. (Burned: the S1 spike was written with `GetChild(0)`; the owner had to correct it twice.)
 - SavedVariables: a structure/version change resets user data - ship a migration routine or do
   not change it.
 - Release compliance (esoui.com): `## DependsOn` uses `>=` with the library's `## AddOnVersion`
