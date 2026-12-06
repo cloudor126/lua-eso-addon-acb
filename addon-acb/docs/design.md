@@ -123,8 +123,8 @@ S3 结果（09:30–09:33，owner 实测，MEASURED）：准模态（原话"非�
 行为：colorpicker 点色块 → `COLOR_PICKER:Show(cb,…)`，确认才回调；slider 的 `OnValueChanged` → `HandleValueChanged` 只刷显示，
 `setFunc` 仅在 `OnSliderReleased` / 数值框回车时调用（**松手才生效**）。
 模拟器跑不了真实 LAM（依赖 ZO 虚拟模板），独立配方在 P4 游戏内验证；模拟器用 `LAMCreateControl` mock 验证我们的调用。
-决定（待 owner）：颜色工具按钮直接调 `COLOR_PICKER:Show`（LAM 的标签+色块布局不适合衬底）；透明度弹窗用 LAM 独立滑条
-（松手生效、带数值框）还是自建 `CT_SLIDER`（拖动实时、约 15 行）？
+决定（owner，P4 选 B）：颜色工具按钮直接调 `COLOR_PICKER:Show`（LAM 的标签+色块布局不适合衬底）；透明度弹窗自建
+`CT_SLIDER`，拖动实时生效，不用 LAM 独立滑条（上面的配方仅作备查）。
 
 **S5 衬底命中**（复用 ACBProbe；用 ADR 实测过的 `SetAlpha(0)`，不用 alpha 0 颜色）
 ```
@@ -137,12 +137,13 @@ S5 首跑（owner）：`S5 armed` 有输出，enter/exit 全无——色块已�
 `/script ACBProbe:SetHidden(false)` 后移鼠标（handler 仍挂着）。
 重做（owner，MEASURED）：色块不可见；鼠标在色块区域内移动触发 enter/exit，原话"其输出能够匹配之前色块的区域"。被聊天
 窗口盖住的部分是否不触发：未明确，P3 用真实衬底在游戏内再测（聊天区是否可鼠标决定能否"隔着聊天"抓到）。**S5 通过。**
+补（owner 实测）：聊天框盖住的区域**没有** enter/exit，命中只到露出处；原话"所以大一圈的衬底是非常必要的"。
 
 ## 分期
 
 - **P1 spikes**：S1-S5，结果写回本文件；任何一条推翻假设就先改设计。
   状态（2026-12-06）：S1 ✓ S2 ✓ S3 ✓ S5 ✓（游戏内）；S4 ✓（离线，LAM r43）。无假设被推翻；两处修正（GetChild 1 起始、
-  子控件命名 `$(parent)`）已写回。待 owner：透明度滑条 LAM 独立 vs 自建（见 S4）。
+  子控件命名 `$(parent)`）已写回。S4 结论与 P4 决定见 S4。
 - **P2 核心**：容器 + 模型（锚点选择、序列化）+ 持久化 + 命令 + 场景门控；模拟器场景：
   add/delete/持久化、锚点选择（离哪边近选哪边）、改分辨率后的位置换算、场景切换显隐。
 - **P3 衬底**：靠近显示/离开隐藏、拖拽、窗口式边角缩放（含最小尺寸）、工具按钮布局；
