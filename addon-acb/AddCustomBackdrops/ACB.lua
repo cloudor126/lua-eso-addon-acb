@@ -204,9 +204,8 @@ local function acquireView()
     local h = c:CreateControl("$(parent)Handle", CT_BACKDROP)
     h:SetMouseEnabled(false)
     h:SetAlpha(0)
-    h:SetCenterColor(0, 0, 0, 0) -- the block area is NOT tinted: the owner must see the real colour/alpha
-    h:SetEdgeColor(0.85, 0.9, 1, 1) -- resize band: opaque (the whole handle auto-hides, so be clear)
-    h:SetEdgeTexture("EsoUI/Art/ChatWindow/chat_bg_edge.dds", 256, 256, l.CFG.edge)
+    h:SetCenterColor(0, 0, 0, 0) -- a transparent container: the band/ring pieces draw, the zones take the mouse
+    h:SetEdgeColor(0, 0, 0, 0)
     local mg = l.CFG.margin
     h:SetAnchor(TOPLEFT, c, TOPLEFT, -mg, -mg)
     h:SetAnchor(BOTTOMRIGHT, c, BOTTOMRIGHT, mg, mg)
@@ -242,7 +241,6 @@ l.applyBlock = function(b)
   bd:SetCenterColor(b.r, b.g, b.b, b.a)
   bd:SetEdgeColor(b.r, b.g, b.b, b.a)
   c.blockId = b.id
-  l.refreshButtons(c, b)
 end
 
 ---Identification pulse for the /acb list links: three heartbeat beats of the colour surface, scaled
@@ -552,7 +550,7 @@ end
 
 ---@type fun(handle: any, mx: number, my: number): boolean
 l.mouseOverButtons = function(h, mx, my)
-  return mouseInRect(h.btnDelete, mx, my) or mouseInRect(h.btnAlpha, mx, my) or mouseInRect(h.btnColour, mx, my)
+  return mouseInRect(h.btnDelete, mx, my) or mouseInRect(h.btnEdit, mx, my)
 end
 
 ---Buttons own the default arrow; leaving a button is checked like leaving a zone (same parent).
@@ -599,76 +597,61 @@ l.createZones = function(handle)
     z:SetHandler("OnMouseExit", l.onZoneExit)
     z:SetHandler("OnMouseDown", l.onZoneDown)
     z:SetHandler("OnMouseUp", l.onZoneUp)
+    if name == "Pan" then z:SetHandler("OnMouseDoubleClick", l.onZoneDoubleClick) end
     zones[name] = z
   end
   handle.zones = zones
-  -- move ring: a second edge-only backdrop inset by the band - semi-transparent ring, clear centre
-  local ring = handle:CreateControl("$(parent)MoveRing", CT_BACKDROP)
-  ring:SetMouseEnabled(false)
-  ring:SetCenterColor(0, 0, 0, 0)
-  ring:SetEdgeColor(0.85, 0.9, 1, 0.35)
-  ring:SetEdgeTexture("EsoUI/Art/ChatWindow/chat_bg_edge.dds", 256, 256, l.CFG.edge)
-  local band = l.CFG.edge
-  ring:SetAnchor(TOPLEFT, handle, TOPLEFT, band, band)
-  ring:SetAnchor(BOTTOMRIGHT, handle, BOTTOMRIGHT, -band, -band)
+  -- visuals: flat solid pieces. The chat_bg_edge texture draws a bevelled gradient (owner: "像某种
+--渐变"), so the resize band is 4 opaque strips and the move ring 4 semi-transparent strips inset by
+  -- the band; the block area stays completely clear.
+  local function strips(name, inset, width, a)
+    local i, w = inset, width
+    local function piece(n, pA, rpA, ax, ay, pB, rpB, bx, by)
+      local p = handle:CreateControl("$(parent)" .. name .. n, CT_BACKDROP)
+      p:SetMouseEnabled(false)
+      p:SetCenterColor(0.85, 0.9, 1, a)
+      p:SetEdgeColor(0.85, 0.9, 1, a)
+      p:SetAnchor(pA, handle, rpA, ax, ay)
+      p:SetAnchor(pB, handle, rpB, bx, by)
+    end
+    piece("Top", TOPLEFT, TOPLEFT, i, i, BOTTOMRIGHT, TOPRIGHT, -i, i + w)
+    piece("Bottom", TOPLEFT, BOTTOMLEFT, i, -i - w, BOTTOMRIGHT, BOTTOMRIGHT, -i, -i)
+    piece("Left", TOPLEFT, TOPLEFT, i, i + w, BOTTOMRIGHT, BOTTOMLEFT, i + w, -i - w)
+    piece("Right", TOPLEFT, TOPRIGHT, -i - w, i + w, BOTTOMRIGHT, BOTTOMRIGHT, -i, -i - w)
+  end
+  strips("Band", 0, l.CFG.edge, 1) -- resize band, opaque
+  strips("Ring", l.CFG.edge, l.CFG.edge, 0.35) -- move ring, semi-transparent, centre clear
   local size, gap = l.CFG.button, l.CFG.buttonGap
-  local function place(btn, i) -- i = 1 is the rightmost
-    btn:SetDimensions(size, size)
-    btn:SetAnchor(TOPRIGHT, handle, TOPRIGHT, -(gap + (i - 1) * (size + gap)), gap)
+  local widths = { delete = size, edit = size }
+  local rights = {} -- right offsets from the handle's right edge, delete rightmost
+  local x = gap
+  for _, name in ipairs({ "delete", "edit" }) do
+    rights[name] = -x
+    x = x + widths[name] + gap
+  end
+  local function place(btn, name)
+    btn:SetDimensions(widths[name], size)
+    btn:SetAnchor(TOPRIGHT, handle, TOPRIGHT, rights[name], gap)
     btn:SetMouseEnabled(true)
     btn:SetHandler("OnMouseEnter", l.onButtonEnter)
     btn:SetHandler("OnMouseExit", l.onButtonExit)
   end
+  -- delete: the close button texture (ADR-proven)
   local del = handle:CreateControl("$(parent)Delete", CT_BUTTON)
   del:SetNormalTexture("/esoui/art/buttons/closebutton_up.dds")
   del:SetPressedTexture("/esoui/art/buttons/closebutton_down.dds")
   del:SetMouseOverTexture("/esoui/art/buttons/closebutton_up.dds")
   del:SetHandler("OnMouseUp", l.onButtonDelete)
-  place(del, 1)
-  -- colour / alpha: the colour picker's swatch frame (zo_colorpicker_keyboard.xml) as the icon,
-  -- with the block's current colour inside - a live swatch that still reads as a button
-  local function buttonContainer(name, i)
-    local c = handle:CreateControl("$(parent)" .. name, CT_BACKDROP)
-    c:SetCenterColor(0, 0, 0, 0) -- transparent; hit-tested by its rect, the children draw the icon
-    c:SetEdgeColor(0, 0, 0, 0)
-    place(c, i)
-    return c
-  end
-  local function inset(c, name, l, t, r, b)
-    local x = c:CreateControl("$(parent)" .. name, CT_BACKDROP)
-    x:SetMouseEnabled(false)
-    x:SetEdgeColor(0, 0, 0, 0)
-    x:SetAnchor(TOPLEFT, c, TOPLEFT, l, t)
-    x:SetAnchor(BOTTOMRIGHT, c, BOTTOMRIGHT, -r, -b)
-    return x
-  end
-  local function icon(c)
-    local t = c:CreateControl("$(parent)Icon", CT_TEXTURE)
-    t:SetMouseEnabled(false)
-    t:SetTexture("EsoUI/Art/Miscellaneous/colorPicker_swatchFrame.dds")
-    t:SetAnchor(TOPLEFT, c, TOPLEFT, 0, 0)
-    t:SetAnchor(BOTTOMRIGHT, c, BOTTOMRIGHT, 0, 0)
-    return t
-  end
-  local alpha = buttonContainer("Alpha", 2)
-  inset(alpha, "Backing", 5, 5, 5, 5):SetCenterColor(0.55, 0.55, 0.55, 1)
-  alpha.fill = inset(alpha, "Fill", 5, 12, 5, 5) -- the lower half: "how full" the swatch is = opacity
-  alpha.fill:SetCenterColor(0.12, 0.12, 0.12, 0.8)
-  icon(alpha)
-  local colour = buttonContainer("Colour", 3)
-  colour.fill = inset(colour, "Fill", 5, 5, 5, 5)
-  colour.fill:SetCenterColor(0.12, 0.12, 0.12, 1)
-  icon(colour)
-  handle.btnColour, handle.btnAlpha, handle.btnDelete = colour, alpha, del
-end
-
----The swatches follow the block's colour/alpha (called from applyBlock).
----@type fun(view: any, b: acb.block)
-l.refreshButtons = function(view, b)
-  local h = view.handle
-  if not h then return end
-  h.btnColour.fill:SetCenterColor(b.r, b.g, b.b, 1)
-  h.btnAlpha.fill:SetCenterColor(b.r, b.g, b.b, b.a)
+  place(del, "delete")
+  -- edit (gear): the skills advisor's settings tab icon (zo_mainmenu/skills ZO_MenuBar_AddButton);
+  -- opens the colour + alpha editor (section 7). Double-clicking the move area does the same.
+  local edit = handle:CreateControl("$(parent)Edit", CT_BUTTON)
+  edit:SetNormalTexture("EsoUI/Art/SkillsAdvisor/advisor_tabIcon_settings_up.dds")
+  edit:SetPressedTexture("EsoUI/Art/SkillsAdvisor/advisor_tabIcon_settings_down.dds")
+  edit:SetMouseOverTexture("EsoUI/Art/SkillsAdvisor/advisor_tabIcon_settings_over.dds")
+  edit:SetHandler("OnMouseUp", l.onButtonEdit)
+  place(edit, "edit")
+  handle.btnEdit, handle.btnDelete = edit, del
 end
 
 ---@type fun(self: any, button: number, upInside: boolean)
@@ -676,6 +659,23 @@ l.onButtonDelete = function(self, button, upInside)
   if button ~= 1 or not upInside then return end
   l.deleteBlockById(self:GetParent():GetParent().blockId) -- section 8
 end
+
+---@type fun(self: any, button: number, upInside: boolean)
+l.onButtonEdit = function(self, button, upInside)
+  if button ~= 1 or not upInside then return end
+  l.openEditor(self:GetParent():GetParent().blockId)
+end
+
+---Double-click on the move area (which covers the block) = the gear button.
+---@type fun(self: any, button: number)
+l.onZoneDoubleClick = function(self, button)
+  if button ~= MOUSE_BUTTON_INDEX_LEFT then return end
+  if self.zone ~= "pan" then return end
+  l.openEditor(self:GetParent():GetParent().blockId)
+end
+l.openEditor = function(id) l.editorTarget = id end -- section 7 (P4) opens the window
+m.openEditor = l.openEditor
+m.editorTarget = function() return l.editorTarget end
 
 --========================================
 --        7. editors  (TODO: phase 4)

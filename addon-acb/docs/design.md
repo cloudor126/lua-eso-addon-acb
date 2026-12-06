@@ -155,9 +155,12 @@ S5 首跑（owner）：`S5 armed` 有输出，enter/exit 全无——色块已�
   记起始鼠标与矩形，**仅在按住期间**给衬底挂 OnUpdate 按位移重算——pan = 整体平移，边/角 = 对边固定改尺寸，最小 10 px，
   至少 20 px 留在屏内；期间只改控件（临时 TOPLEFT 锚点 + 尺寸），不动数据；OnMouseUp → 撤 OnUpdate，`setRect`（重选参考点）
   + `applyBlock`，SV 即时写入（设计 4）；然后一次性判断鼠标：在按钮上→箭头，在子区上→该区光标，在衬底外→隐藏。
-- **工具按钮**：衬底的子控件，上沿右侧一排 24×24：颜色 / 透明度 / 删除（最右）。颜色、透明度用 ZOS 取色器的色板框贴图
-  `colorPicker_swatchFrame.dds` 做图标（esoui zo_colorpicker_keyboard.xml 引用），框内填当前色；透明度填下半（半杯水）；删除用 ADR 验证过的
-  closebutton 贴图。弹窗 P4。
+- **工具按钮**：衬底的子控件，上沿右侧一排 24×24：**齿轮**（编辑）/ **X**（删除，最右）。齿轮用技能顾问的设置页签图标
+  `advisor_tabIcon_settings_{up,over,down}.dds`（ZOS `ZO_MenuBar_AddButton` 装的），X 用 ADR 验证过的 closebutton。**双击平移区（含色块）
+  = 齿轮**：ZOS XML 元素 `<OnMouseDoubleClick>`（skills/market 用），Lua 里 `SetHandler("OnMouseDoubleClick", fn(self, button))`。
+- **编辑窗口（P4，owner 决定：颜色与透明度合并一处）**：准模态小窗，出现在色块右上角齿轮旁（上方优先，放不下则下方，
+  出屏往左收），**不居中**——居中会盖住色块，滑条的实时预览就看不见。内容：色板（点击 → `COLOR_PICKER:Show`，确认时生效）+
+  透明度滑条（自建 `CT_SLIDER`，拖动实时）+ 关闭 X；全屏透明点击捕捉层，点窗外即关。
 - **P3 场景（模拟器）**：命中区判定表；平移后 setRect 与参考点重选；四边/四角各自固定对边 + 最小尺寸 + 屏内夹取；
   保存时机（拖动中 SV 不变、松手才变）；拖拽中 OnMouseExit 不隐藏。引擎事实（命中与原生 UI 的上下关系）已由 S5 关闭。
 
