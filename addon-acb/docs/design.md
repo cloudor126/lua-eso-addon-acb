@@ -141,6 +141,20 @@ S5 首跑（owner）：`S5 armed` 有输出，enter/exit 全无——色块已�
 
 ## 分期
 
+### P3 设计（2026-12-06；暂定值按建议，owner 可改，全部集中在 `l.CFG` 一张表）
+
+- **衬底**：每个色块外壳的第一个子控件 `$(parent)Handle`，CT_BACKDROP，四边各外扩 HANDLE_MARGIN = 12 px，alpha 0
+  （不 hidden：隐藏控件收不到鼠标，ADR 实测），`SetMouseEnabled(true)`；色块本体永不取鼠标。显示时外观：边框 1 px 浅色
+  + 中心微亮（具体色值 P3 末批量观感）。显隐：OnMouseEnter 淡入 150 ms，OnMouseExit 淡出 100 ms（拖拽中忽略 exit，ADR 同）。
+- **命中区**（鼠标相对衬底矩形的局部坐标）：角 12×12 → `MOUSE_CURSOR_RESIZE_NESW/NWSE`；边 6 px → `_EW/_NS`；其余 → `_PAN`。
+  光标 `WINDOW_MANAGER:SetMouseCursor`，退出/松手复位 `MOUSE_CURSOR_DO_NOT_CARE`。
+- **拖拽**（ADR 骨架：不用原生 movable）：OnMouseDown 记起始鼠标 `GetUIMousePosition()` 与起始矩形；OnUpdate 按位移重算矩形——
+  pan = 整体平移，边/角 = 对边固定改尺寸，最小 10 px，至少 20 px 留在屏内；期间只改控件（临时 TOPLEFT 锚点 + 尺寸），
+  不动数据；OnMouseUp → `setRect`（重选参考点）+ `applyBlock`，SV 即时写入（设计 4：拖动结束保存）。
+- **工具按钮**：衬底的子控件，上沿右侧一排 24×24：颜色 / 透明度 / 删除（最右）。图标 P4 一起定。
+- **P3 场景（模拟器）**：命中区判定表；平移后 setRect 与参考点重选；四边/四角各自固定对边 + 最小尺寸 + 屏内夹取；
+  保存时机（拖动中 SV 不变、松手才变）；拖拽中 OnMouseExit 不隐藏。引擎事实（命中与原生 UI 的上下关系）已由 S5 关闭。
+
 - **P1 spikes**：S1-S5，结果写回本文件；任何一条推翻假设就先改设计。
   状态（2026-12-06）：S1 ✓ S2 ✓ S3 ✓ S5 ✓（游戏内）；S4 ✓（离线，LAM r43）。无假设被推翻；两处修正（GetChild 1 起始、
   子控件命名 `$(parent)`）已写回。S4 结论与 P4 决定见 S4。
