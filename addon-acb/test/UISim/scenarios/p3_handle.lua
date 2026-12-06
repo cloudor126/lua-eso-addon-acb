@@ -308,9 +308,13 @@ H.test("stacking: a click drops the container to its creation position (engine r
   H.expect.ne(first(), CONT, "engine rule: the clicked top-level window drops back to its creation position")
   -- our own click path: the zone mouse-up restores the position
   H.fire(Z("Pan"), "OnMouseDown", 1)
-  H.expect.ne(first(), CONT, "down alone leaves it displaced (restored on up, not per frame)")
+  H.expect.eq(first(), CONT, "the press itself already re-asserts it (the hold must stack correctly - owner)")
+  H.fire(H1 .. "BandTop", "OnMouseUp", 1) -- some other click during the hold displaces it again...
+  H.expect.ne(first(), CONT, "displaced mid-drag")
+  H.mouse(751, 500); H.tick(1) -- ...and the next drag frame puts it back
+  H.expect.eq(first(), CONT, "drag frames keep it first while the button is held")
   H.fire(Z("Pan"), "OnMouseUp", 1)
-  H.expect.eq(first(), CONT, "zone mouse-up: back first")
+  H.expect.eq(first(), CONT, "zone mouse-up: still first")
   -- anything else that displaced it is fixed on the next hud show
   H.fire(H1 .. "BandTop", "OnMouseUp", 1)
   H.expect.ne(first(), CONT, "displaced again")

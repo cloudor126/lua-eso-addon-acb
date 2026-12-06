@@ -325,8 +325,9 @@ end
 ---Put the container back in front of every other GuiRoot child. MEASURED 2026-12-06: GuiRoot drops a
 ---top-level window back to its creation position as soon as it is CLICKED (hover and SetDraw* do
 ---nothing; after the first click on a block the container was #58 again, behind LUI's 0/0/0 frames).
----Our own clicks are the only known trigger, so the position is re-asserted right after them (zone
----mouse-up, button clicks) and once per hud show - never per frame.
+---Our own clicks are the only known trigger, so the position is re-asserted right after them: on the
+---zone press (the hold must stack correctly too - owner), on every drag frame while the button is
+---held, on mouse-up / button clicks, and once per hud show - never per frame outside a drag.
 ---@type fun()
 l.ensureFirst = function()
   local first = GuiRoot:GetChild(1)
@@ -535,6 +536,7 @@ l.onZoneDown = function(self, button)
   if not l.findBlock(view.blockId) then return end
   local mx, my = GetUIMousePosition()
   l.drag = { view = view, handle = h, zone = self.zone, sx = mx, sy = my, rect = viewRect(view) }
+  l.ensureFirst() -- the press itself moved the container back (engine rule): fix it now, not on release
   showHandle(h, true) -- makes sure the fade timelines exist
   h.fadeIn:Stop()
   h.fadeOut:Stop()
@@ -549,6 +551,7 @@ l.onDragUpdate = function(self)
     self:SetHandler("OnUpdate", nil)
     return
   end
+  l.ensureFirst() -- keeps the stacking right for the whole hold (one comparison per drag frame)
   local mx, my = GetUIMousePosition()
   local r = m.handle.resize(d.rect, d.zone, mx - d.sx, my - d.sy)
   local rootW, rootH = rootSize()
