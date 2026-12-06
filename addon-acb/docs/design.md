@@ -114,9 +114,17 @@ S3 结果（09:30–09:33，owner 实测，MEASURED）：准模态（原话"非�
 补（owner 实测 + 截图，MEASURED）：四个 **0–255 整数框可直接键入**（alpha 0.8 显示为 204，即 ×255）；布局：NEW/CURRENT
 色块、色轮、竖向 Value 滑条、OPACITY 横滑条、四数值框、Accept/Cancel；屏幕居中准模态。决定：复用 `COLOR_PICKER`，不自建。
 
-**S4 LAM 独立控件**：`LAMCreateControl[type](parent, widgetData)`（本地 LAM 源码 LibAddonMenu-2.0.lua:744/901，
-DOCUMENTED 存在）。弹窗里的颜色/透明度控件用它创建；widgetData 需要哪些字段（name/getFunc/setFunc/
-updateValue...）读 LAM 源码确认，并在模拟器里跑通。
+**S4 LAM 独立控件**（离线，LAM r43 源码，DOCUMENTED）
+入口：`LAMCreateControl.colorpicker(parent, data, name)`（controls/colorpicker.lua:57）、`LAMCreateControl.slider(…)`。
+独立创建配方：`CreateBaseControl` 令 `control.panel = parent.panel or parent`，随后 `RegisterForRefreshIfNeeded` 读
+`GetTopPanel(parent).data.registerForRefresh`（无 nil 守卫）——parent 必须是**带 `.data = {}` 的宿主控件**，宽度取
+`parent:GetWidth() - 60`；`RefreshReloadUIButton` 有 `lam.applyButton` 守卫。
+字段：colorpicker 必留 `getFunc()/setFunc(r,g,b,a)`；slider `getFunc/setFunc/min/max/step`，`inputLocation="right"`（源码注明供面板外用）。
+行为：colorpicker 点色块 → `COLOR_PICKER:Show(cb,…)`，确认才回调；slider 的 `OnValueChanged` → `HandleValueChanged` 只刷显示，
+`setFunc` 仅在 `OnSliderReleased` / 数值框回车时调用（**松手才生效**）。
+模拟器跑不了真实 LAM（依赖 ZO 虚拟模板），独立配方在 P4 游戏内验证；模拟器用 `LAMCreateControl` mock 验证我们的调用。
+决定（待 owner）：颜色工具按钮直接调 `COLOR_PICKER:Show`（LAM 的标签+色块布局不适合衬底）；透明度弹窗用 LAM 独立滑条
+（松手生效、带数值框）还是自建 `CT_SLIDER`（拖动实时、约 15 行）？
 
 **S5 衬底命中**（复用 ACBProbe；用 ADR 实测过的 `SetAlpha(0)`，不用 alpha 0 颜色）
 ```
@@ -133,8 +141,8 @@ S5 首跑（owner）：`S5 armed` 有输出，enter/exit 全无——色块已�
 ## 分期
 
 - **P1 spikes**：S1-S5，结果写回本文件；任何一条推翻假设就先改设计。
-  状态（2026-12-06）：S1 ✓ S2 ✓ S3 ✓ S5 ✓（游戏内）；S4 离线核对 LAM 源码。无假设被推翻；两处修正（GetChild 1 起始、
-  子控件命名 `$(parent)`）已写回。
+  状态（2026-12-06）：S1 ✓ S2 ✓ S3 ✓ S5 ✓（游戏内）；S4 ✓（离线，LAM r43）。无假设被推翻；两处修正（GetChild 1 起始、
+  子控件命名 `$(parent)`）已写回。待 owner：透明度滑条 LAM 独立 vs 自建（见 S4）。
 - **P2 核心**：容器 + 模型（锚点选择、序列化）+ 持久化 + 命令 + 场景门控；模拟器场景：
   add/delete/持久化、锚点选择（离哪边近选哪边）、改分辨率后的位置换算、场景切换显隐。
 - **P3 衬底**：靠近显示/离开隐藏、拖拽、窗口式边角缩放（含最小尺寸）、工具按钮布局；
