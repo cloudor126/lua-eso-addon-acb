@@ -62,9 +62,9 @@ GuiRoot 的第一个子节点，再设 DL_BACKGROUND / tier 0 / level 0。`Contr
 
 S1 进展（2026-12-06，owner 实测）：第 1 条后出现白色方块（MEASURED：`CT_BACKDROP` 新建默认白色不透明，无贴图实心可画）。
 但 `ACBProbe:GetChild(1)` 为 nil；把子控件命名 `c:CreateControl('_bd',CT_BACKDROP)` 后 `GetChild(1)` 即为它、上色成功
-（MEASURED）。结论：`GetChild` 1 起始（单子控件在索引 1）；nil 名字建的子控件 `GetChild` 取不到（机制未查，不再追；
-ADR 用 `parent:CreateControl(nil,…)` 建的控件游戏内可见，但 ADR 从不按索引找它们）。规则：需要查找的子控件一律命名，
-或直接保留 Lua 引用、不按索引找。第 3 段待跑。
+（MEASURED）。结论：`GetChild` 1 起始（单子控件在索引 1）；nil 名字建的子控件 `GetNumChildren()` 计入（=1）但 `GetChild`
+取不到（机制未查，不再追；ADR 用 `parent:CreateControl(nil,…)` 建的控件游戏内可见，但 ADR 从不按索引找它们）。
+规则：需要查找的子控件一律命名，或直接保留 Lua 引用、不按索引找。第 3 段待跑。
 
 **S2 场景机制**（同一条，五种状态各跑一次）
 ```
