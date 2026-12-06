@@ -692,7 +692,7 @@ l.createZones = function(handle)
   edit:SetHandler("OnMouseUp", l.onButtonEdit)
   edit.tip = "edit"
   place(edit, "edit")
-  -- clone: ZOS's plus button (three states); a copy with the same colour/size 50 px to the lower right
+  -- clone: ZOS's plus button (three states); a copy with the same colour/size, CFG.cloneOffset to the lower right
   local clone = handle:CreateControl("$(parent)Clone", CT_BUTTON)
   clone:SetNormalTexture("EsoUI/Art/Buttons/plus_up.dds")
   clone:SetPressedTexture("EsoUI/Art/Buttons/plus_down.dds")
