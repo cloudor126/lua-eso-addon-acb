@@ -623,13 +623,17 @@ l.createZones = function(handle)
   strips("Band", 0, l.CFG.edge, 1) -- resize band, opaque
   strips("Ring", l.CFG.edge, l.CFG.edge, 0.35) -- move ring, semi-transparent, centre clear
   local size, gap = l.CFG.button, l.CFG.buttonGap
-  local widths = { delete = size, edit = size } -- one icon family (ZOS edit / edit_cancel): same size, aligned
+  -- MEASURED 2026-12-06 (owner's screenshot, pixel-classified): at 28 px boxes the X art is ~17x19 with
+  -- its centre on the box centre, the gear art ~18x16 with its centre 2.5 px LOW. So the gear gets a 34
+  -- box (art height ~19 like the X) and is shifted up 3 px so the ART centres line up.
+  local widths = { delete = size, edit = 34 }
+  local artShiftY = { delete = 0, edit = -3 }
   local rights = {} -- right offsets from the handle's right edge, delete rightmost
   local tops = {}
   local x = gap
   for _, name in ipairs({ "delete", "edit" }) do
     rights[name] = -x
-    tops[name] = gap - (widths[name] - size) / 2
+    tops[name] = gap - (widths[name] - size) / 2 + artShiftY[name]
     x = x + widths[name] + gap
   end
   local function place(btn, name)
