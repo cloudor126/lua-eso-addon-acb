@@ -1272,6 +1272,36 @@ l.addBlock = function()
 end
 m.addBlock = l.addBlock
 
+---The panel button / /acb add path: add + chat reply (section 8 uses it too).
+---@type fun(): number?
+l.addBlockWithReply = function()
+  local id = l.addBlock()
+  if id then printLine(string.format(t("Block added") .. " #%d", id)) end
+  return id
+end
+
+--========================================
+--        8b. settings panel (LibAddonMenu-2.0): discoverability only
+--========================================
+-- Every change is made in the world (drag, resize, gear / double-click editor, clone, X) or with
+-- /acb; the panel is where users look for an addon (owner's choice: a minimal panel, no list).
+local function registerPanel()
+  local options = {
+    {
+      type = "description",
+      text = t("HOW TO USE\n- /acb add (or the button below) puts a new block at the upper middle of the screen.\n- Hover a block: a ring appears. Drag the middle to move; drag the 12 px outer band or a corner to resize.\n- Buttons above the block: pencil = edit colour and opacity (double-click does the same), + = clone, X = delete.\n- /acb list prints the blocks as clickable lines: click one to make that block pulse - the way to find a block that drifted off-screen."),
+    },
+    { type = "button", name = t("New block"), func = l.addBlockWithReply },
+    { type = "button", name = t("List blocks in chat"), func = function() l.onSlash("list") end },
+  }
+  LibAddonMenu2:RegisterAddonPanel("ACB_Options", {
+    type = "panel", name = NAME, displayName = "Add Custom Backdrops", author = AUTHOR, version = VERSION,
+    registerForRefresh = false, registerForDefaults = false,
+  })
+  LibAddonMenu2:RegisterOptionControls("ACB_Options", options)
+  m.panelOptions = options
+end
+
 ---@type fun(args: string)
 l.onSlash = function(args)
   args = (args or ""):gsub("^%s+", ""):gsub("%s+$", "")
@@ -1285,8 +1315,7 @@ l.onSlash = function(args)
   elseif cmd == "debug" then
     printDebug()
   elseif cmd == "add" then
-    local id = l.addBlock()
-    if id then printLine(string.format("%s #%d", t("Block added"), id)) end
+    l.addBlockWithReply()
   elseif cmd == "list" then
     if #l.blocks() == 0 then
       printLine(t("No blocks. Use /acb add"))
@@ -1334,6 +1363,7 @@ local function onLoaded(_, name)
   createContainer()
   registerSceneGating()
   l.rebuild()
+  registerPanel()
   -- One chat line so users learn the command. Printed ONE FRAME after PLAYER_ACTIVATED, never in the
   -- event itself: the chat system creates its containers during its own PLAYER_ACTIVATED handler
   -- (SharedChatSystem:InitializeSharedEvents -> TryLoadingSettings) and the router drops a system
