@@ -103,8 +103,8 @@ function Control:SetDimensions(w, h)
   self.dims = { w, h }
   bump()
 end
-function Control:SetWidth(w) self.dims = self.dims or { 0, 0 }; self.dims[1] = w; bump() end
-function Control:SetHeight(h) self.dims = self.dims or { 0, 0 }; self.dims[2] = h; bump() end
+function Control:SetWidth(w) self.dims = self.dims or {}; self.dims[1] = w; bump() end -- no height: a label wraps and grows
+function Control:SetHeight(h) self.dims = self.dims or {}; self.dims[2] = h; bump() end
 function Control:ClearDimensions() self.dims = nil; bump() end
 function Control:SetScale(s) self.scale = s; bump() end
 function Control:GetScale()
@@ -123,7 +123,14 @@ function Control:resolveRect()
   local pr = parent and parent:resolveRect() or { l = 0, t = 0, r = M.rootW, b = M.rootH }
   local sizeMult = self.scale * (self.inheritScale and 1 or 1 / ps)
   local w, h
-  if self.dims then w, h = self.dims[1] * sizeMult, self.dims[2] * sizeMult end
+  if self.dims then
+    w = self.dims[1] and self.dims[1] * sizeMult or nil
+    h = self.dims[2] and self.dims[2] * sizeMult or nil
+  end
+  -- a label with a width but no height wraps and takes the text's height (engine behaviour, LAM's recipe)
+  if h == nil and w and self.text and #self.text > 0 then
+    h = math.max(1, math.ceil(#self.text * 7 / math.max(w, 1))) * 18
+  end
   local L, R, T, B, CX, CY
   -- MEASURED 2026-12-06 (in-game probes): every anchor constrains BOTH axes - explicitly on the axes
   -- its point names, implicitly CENTRED on the others (ZOS relies on it: thumb:SetAnchor(LEFT, ...)

@@ -621,9 +621,9 @@ l.onButtonEnter = function(self)
   if self.tip == "delete" then
     text = string.format(t("Delete block #%d"), id)
   elseif self.tip == "clone" then
-    text = t("Clone this block: same colour and size, placed to its lower right")
+    text = t("Clone this block: same color and size, placed to its lower right")
   else
-    text = t("Edit colour and opacity (double-clicking the block does the same)")
+    text = t("Edit color and opacity (double-clicking the block does the same)")
   end
   InitializeTooltip(InformationTooltip, self, TOPRIGHT, -10, 0, TOPLEFT) -- ZOS idiom: left of the owner
   SetTooltipText(InformationTooltip, text)
@@ -793,7 +793,7 @@ m.editorTarget = function() return l.editorTarget end -- section 7 opens the win
 -- (Tooltips/UI-Border.dds edge + UI-TooltipCenter.dds centre), title ZoFontWinH2 centred over a
 -- horizontalDivider.dds, labels ZoFontWinH4 in INTERFACE_TEXT_COLOR_SELECTED.
 local EDIT = "ACBEdit"
-local EDIT_W, EDIT_H = 420, 344
+local EDIT_W, EDIT_H = 420, 392
 local WHEEL = 128
 
 local function hexOf(b)
@@ -829,10 +829,10 @@ local function buildEditor()
     if text then c:SetText(text) end
     return c
   end
-  local function hint(name, x, y, text) -- small, dim, two lines at most, never past the right edge
-    local c = label(name, x, y, EDIT_W - x - 30, "ZoFontGame", text)
-    c:SetDimensions(EDIT_W - x - 30, 36)
-    c:SetWrapMode(TEXT_WRAP_MODE_WORD_WRAP)
+  local function hint(name, x, y, w, text) -- small, dim; width only, so the label wraps and grows
+    local c = label(name, x, y, w, "ZoFontGame", text) -- LAM's description recipe: SetWidth, no height
+    c:ClearDimensions()
+    c:SetWidth(w)
     c:SetColor(0.7, 0.7, 0.7, 1)
     return c
   end
@@ -852,9 +852,9 @@ local function buildEditor()
   local title = label("Title", 30, 15, EDIT_W - 60, "ZoFontWinH2") -- ZO_DialogTitle: centred, 15 px down
   title:SetHorizontalAlignment(TEXT_ALIGN_CENTER)
   local divider = texture("Divider", "EsoUI/Art/Miscellaneous/horizontalDivider.dds", 30, 52, EDIT_W - 60, 8)
-  hint("Hint", 30, 62, t("Drag the window to move it; it hides when the mouse leaves"))
+  hint("Hint", 30, 62, EDIT_W - 60, t("Drag the window to move it; it hides when the mouse leaves"))
   -- colour row: the wheel + the value slider (the picker's layout, 2x), live preview, hex
-  label("ColourLabel", 30, 110, 60, nil, t("Colour"))
+  label("ColorLabel", 30, 110, 60, nil, t("Color"))
   local wheel = box:CreateControl("$(parent)Wheel", CT_COLORSELECT)
   wheel:SetDimensions(WHEEL, WHEEL)
   wheel:SetAnchor(TOPLEFT, box, TOPLEFT, 100, 104)
@@ -878,16 +878,46 @@ local function buildEditor()
   preview:SetEdgeColor(0, 0, 0, 0)
   texture("PreviewFrame", "EsoUI/Art/Miscellaneous/colorPicker_swatchFrame.dds", 0, 0, 64, 64):SetAnchor(CENTER, preview, CENTER, 0, 0)
   local hex = label("Hex", 296, 172, 120)
-  hint("WheelHint", 296, 196, t("Drag the wheel to pick, the vertical bar for brightness"))
+  hint("WheelHint", 100, 236, 200, t("Drag the wheel to pick, the vertical bar for brightness"))
+  -- RGB numeric boxes (owner: type the values), 0-255 each, Enter (or leaving the box) applies
+  label("RGBLabel", 30, 272, 60, nil, "RGB")
+  local function numberBox(name, x, y, apply)
+    local bg = WINDOW_MANAGER:CreateControlFromVirtual("$(parent)" .. name .. "BG", box, "ZO_EditBackdrop")
+    bg:SetDimensions(44, 24)
+    bg:SetAnchor(TOPLEFT, box, TOPLEFT, x, y - 3)
+    local e = WINDOW_MANAGER:CreateControlFromVirtual("$(parent)" .. name, bg, "ZO_DefaultEditForBackdrop")
+    e:SetMaxInputChars(3)
+    e:SetHandler("OnFocusGained", function() l.editorHold(1); if l.editor then l.editor.editFocused = true end end)
+    e:SetHandler("OnFocusLost", function()
+      if l.editor then l.editor.editFocused = false end
+      apply(e:GetText())
+      l.editorHold(-1)
+    end)
+    e:SetHandler("OnEnter", function(self)
+      apply(self:GetText())
+      self:LoseFocus()
+    end)
+    return e
+  end
+  local function rgbApply(index)
+    return function(text)
+      local v = tonumber(text)
+      if v then l.setRGBChannel(index, zo_clamp(math.floor(v + 0.5), 0, 255)) end
+      if l.editor then local blk = l.findBlock(l.editor.blockId); if blk then l.refreshEditor(blk, true) end end
+    end
+  end
+  local rBox = numberBox("RBox", 100, 272, rgbApply(1))
+  local gBox = numberBox("GBox", 152, 272, rgbApply(2))
+  local bBox = numberBox("BBox", 204, 272, rgbApply(3))
   -- opacity row: the picker's horizontal slider (gradient + frame + rotated pip), numeric box
-  label("AlphaLabel", 30, 252, 80, nil, t("Opacity"))
-  local alphaGrad = texture("AlphaGradient", nil, 124, 250, 200, 22) -- ZOS: colour at 0 -> .85 alpha
-  local alphaFrame = sliderFrame("AlphaFrame", 124, 250, 206, 28)
-  alphaFrame:SetAnchor(TOPLEFT, box, TOPLEFT, 121, 247)
+  label("AlphaLabel", 30, 318, 80, nil, t("Opacity"))
+  local alphaGrad = texture("AlphaGradient", nil, 124, 316, 200, 22) -- ZOS: color at 0 -> .85 alpha
+  local alphaFrame = sliderFrame("AlphaFrame", 124, 316, 206, 28)
+  alphaFrame:SetAnchor(TOPLEFT, box, TOPLEFT, 121, 313)
   local slider = box:CreateControl("$(parent)AlphaSlider", CT_SLIDER)
   slider:SetOrientation(ORIENTATION_HORIZONTAL) -- a CT_SLIDER defaults to vertical
   slider:SetDimensions(200, 22)
-  slider:SetAnchor(TOPLEFT, box, TOPLEFT, 124, 250)
+  slider:SetAnchor(TOPLEFT, box, TOPLEFT, 124, 316)
   slider:SetThumbTexture("EsoUI/Art/Miscellaneous/colorPicker_slider_vertical.dds", nil, nil, 32, 16)
   slider:GetThumbTextureControl():SetTextureRotation(ZO_HALF_PI) -- the picker's pip is vertical art
   slider:SetMinMax(0, 100)
@@ -913,7 +943,7 @@ local function buildEditor()
   -- single value display: it follows the slider live and takes typed values (owner: no extra label).
   local valueBg = WINDOW_MANAGER:CreateControlFromVirtual("$(parent)AlphaValueBG", box, "ZO_EditBackdrop")
   valueBg:SetDimensions(64, 24)
-  valueBg:SetAnchor(TOPLEFT, box, TOPLEFT, 340, 249)
+  valueBg:SetAnchor(TOPLEFT, box, TOPLEFT, 340, 315)
   local edit = WINDOW_MANAGER:CreateControlFromVirtual("$(parent)AlphaValueBox", valueBg, "ZO_DefaultEditForBackdrop")
   edit:SetMaxInputChars(3)
   edit:SetHandler("OnFocusGained", function() l.editorHold(1); if l.editor then l.editor.editFocused = true end end)
@@ -925,7 +955,7 @@ local function buildEditor()
     l.setAlphaFromText(self:GetText())
     self:LoseFocus()
   end)
-  hint("AlphaHint", 124, 284, t("Drag the slider, or type 0-100 + Enter"))
+  hint("AlphaHint", 124, 348, 266, t("Drag the slider, or type 0-100 + Enter"))
 
   ---@class acb.editorDrag
   ---@field sx number
@@ -949,9 +979,13 @@ local function buildEditor()
   ---@field editFocused boolean
   ---@field syncing boolean
   ---@type acb.editor
+  ---@class acb.editor
+  ---@field rBox any
+  ---@field gBox any
+  ---@field bBox any
   local editor = { root = root, box = box, title = title, wheel = wheel, value = value, preview = preview,
-    hex = hex, slider = slider, edit = edit, hold = 0, blockId = nil, drag = nil, editFocused = false,
-    syncing = false, valueGrad = valueGrad, alphaGrad = alphaGrad }
+    hex = hex, slider = slider, edit = edit, rBox = rBox, gBox = gBox, bBox = bBox, hold = 0, blockId = nil,
+    drag = nil, editFocused = false, syncing = false, valueGrad = valueGrad, alphaGrad = alphaGrad }
   l.editor = editor
   return editor
 end
@@ -1022,8 +1056,23 @@ l.refreshEditor = function(b, syncInputs)
     e.slider:SetValue(p) -- software: the handler ignores it
     e.syncing = false
   end
-  if not e.editFocused then e.edit:SetText(tostring(p)) end -- live while the slider moves; typed text is left alone
+  if not e.editFocused then -- live while the sliders move; typed text is left alone
+    local function px(v) return tostring(math.floor(v * 255 + 0.5)) end
+    e.edit:SetText(tostring(p))
+    e.rBox:SetText(px(b.r)); e.gBox:SetText(px(b.g)); e.bBox:SetText(px(b.b))
+  end
   paintGradients(b.r, b.g, b.b, b.a)
+end
+
+---One RGB channel from its numeric box (0-255), applied at once.
+---@type fun(index: number, v: number)
+l.setRGBChannel = function(index, v)
+  local e = l.editor
+  local b = e and l.findBlock(e.blockId)
+  if not b then return end
+  local key = ({ "r", "g", "b" })[index]
+  b[key] = v / 255
+  l.applyBlock(b)
 end
 
 ---Live colour from the wheel (OnColorSelected): applies at once, nothing to confirm.
@@ -1332,7 +1381,7 @@ local function registerPanel()
   local options = {
     {
       type = "description",
-      text = t("HOW TO USE\n- /acb add (or the button below) puts a new block at the upper middle of the screen.\n- Hover a block: a ring appears. Drag the middle to move; drag the 12 px outer band or a corner to resize.\n- Buttons above the block: pencil = edit colour and opacity (double-click does the same), + = clone, X = delete.\n- /acb list prints the blocks as clickable lines: click one to make that block pulse - the way to find a block that drifted off-screen."),
+      text = t("HOW TO USE\n- /acb add (or the button below) puts a new block at the upper middle of the screen.\n- Hover a block: a ring appears. Drag the middle to move; drag the 12 px outer band or a corner to resize.\n- Buttons above the block: pencil = edit color and opacity (double-click does the same), + = clone, X = delete.\n- /acb list prints the blocks as clickable lines: click one to make that block pulse - the way to find a block that drifted off-screen."),
     },
     { type = "button", name = t("New block"), func = l.addBlockWithReply },
     { type = "button", name = t("List blocks in chat"), func = function() l.onSlash("list") end },
