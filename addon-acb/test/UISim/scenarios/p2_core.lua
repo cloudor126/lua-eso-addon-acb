@@ -46,7 +46,7 @@ H.test("add: default block centred, 300x200, dark grey 80%, no mouse, named unde
   H.expect.near(c[1], 0.12, 1e-9, "r"); H.expect.near(c[4], 0.8, 1e-9, "a")
   H.expect.falsy(view:IsMouseEnabled(), "block mouse"); H.expect.falsy(surface:IsMouseEnabled(), "surface mouse")
   H.expect.falsy(H.hidden(CONT .. "Block1"), "visible")
-  H.expect.truthy(H.chat()[#H.chat()]:find("|cFFFF00[AddCustomBackdrops]|r Block added #1", 1, true), "chat: added, tagged")
+  H.expect.truthy(H.chat()[#H.chat()]:find("|cFFA500[AddCustomBackdrops]|r |cFFFFFFBlock added #1|r", 1, true), "chat: added, orange tag, white text")
 end)
 
 H.test("anchor selection: nearest reference per axis, round-trips through rectOf", function()
@@ -142,9 +142,9 @@ H.test("list: one line per block with geometry, references and colour", function
   setRect(H.sv().blocks[1], 10, 20, 310, 220)
   H.slash("/acb", "list")
   local n = #H.chat()
-  H.expect.truthy(H.chat()[n - 1]:find("Click a line", 1, true), "header line: " .. H.chat()[n - 1])
+  H.expect.truthy(H.chat()[n - 1]:find("|cFFA500[AddCustomBackdrops]|r |cFFFFFFClick a line to make that block pulse:|r", 1, true), "header line: " .. H.chat()[n - 1])
   local line = H.chat()[n]
-  H.expect.truthy(line:find("^|cFFFF00%[AddCustomBackdrops%]|r    |H0:ACB:1|h#1  300x200  L%+10 T%+20  rgb%(31,31,31%) 80%%|h$", 1), "tagged line, whole row is the link: " .. line)
+  H.expect.truthy(line:find("^    |H0:ACB:1|h#1  300x200  L%+10 T%+20  rgb%(31,31,31%) 80%%|h$", 1), "untagged indented row, whole row is the link: " .. line)
 end)
 
 H.test("persistence: blocks survive a reload with their geometry and colour", function()
@@ -172,7 +172,7 @@ H.test("startup line prints one frame after PLAYER_ACTIVATED (not in the event),
   H.tick(1)
   H.expect.eq(#H.chat(), 1, "next frame")
   local chat = H.chat()
-  H.expect.truthy(chat[1]:find("|cFFFF00[AddCustomBackdrops]|r |cFFFFFFAdd Custom Backdrops by |c00C000@Cloudor[PC_NA]|r |cFFFFFFv1.0 loaded. Type /acb for help.|r", 1, true), "startup line, LUIE style: " .. chat[1])
+  H.expect.truthy(chat[1]:find("|cFFA500[AddCustomBackdrops]|r |cFFFFFFAdd Custom Backdrops by |r|c00C000@Cloudor[PC_NA]|r |cFFFFFFv1.0 loaded. Type /acb for help.|r", 1, true), "startup line: " .. chat[1])
   H.fireEvent(EVENT_PLAYER_ACTIVATED) -- every zone load fires it again
   H.showScene("inventory"); H.showScene("hud"); H.showScene("hudui"); H.showScene("hud")
   H.tick(3)
@@ -223,9 +223,11 @@ H.test("startup line once; /acb and /acb help print the help block", function()
   H.expect.eq(#chat, 1, "startup line is not repeated")
   H.slash("/acb", "")
   H.expect.eq(#chat, 6, "help block is 5 lines")
-  H.expect.truthy(chat[2]:find("|cFFFF00[AddCustomBackdrops]|r v1.0 - commands:", 1, true), "header carries the tag: " .. chat[2])
+  H.expect.truthy(chat[2]:find("|cFFA500[AddCustomBackdrops]|r |cFFFFFFv1.0 - commands:|r", 1, true), "header: orange tag + white: " .. chat[2])
   for i, cmd in ipairs({ "/acb add", "/acb list", "/acb delete <n>", "/acb help" }) do
-    H.expect.truthy(chat[2 + i]:find("|cFFFF00[AddCustomBackdrops]|r     " .. cmd, 1, true), "tagged row " .. cmd .. ": " .. chat[2 + i])
+    local row = chat[2 + i]
+    H.expect.truthy(row:sub(1, #("    |cFFFFFF" .. cmd)) == "    |cFFFFFF" .. cmd, "untagged row, white command: " .. row)
+    H.expect.truthy(row:find("|r  |cC8C8C8", 1, true), "grey description: " .. row)
   end
   H.slash("/acb", "help")
   H.expect.eq(#chat, 11, "help again on /acb help")
