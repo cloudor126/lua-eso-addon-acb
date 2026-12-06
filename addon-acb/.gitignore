@@ -1,0 +1,6 @@
+/.gradle/
+/build/
+luac.out
+/docs/*
+!/docs/design.md
+!/docs/handoff_prompt.md

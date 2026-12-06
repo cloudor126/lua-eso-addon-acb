@@ -1,0 +1,95 @@
+# AGENTS.md
+
+This file provides guidance to AI coding agents when working with code in this repository.
+
+## Project Overview
+
+Add Custom Backdrops (ACB) is an Elder Scrolls Online (ESO) addon: the player places solid
+colour rectangles ("blocks") that render UNDER the game's HUD, so faint UI elements get a
+readable background. Blocks are created from `/acb add` or the settings menu, moved and
+resized through a hover panel (a CraftStore-style backing window around the block), coloured
+with the settings menu's colour picker and an alpha slider, and saved automatically
+(account-wide).
+
+- Design contract, verification spikes and the phased plan: `docs/design.md` (read first).
+- The prompt that started the implementation session: `docs/handoff_prompt.md`.
+
+## Layout
+
+- `AddCustomBackdrops/` - the addon folder (what ships)
+  - `AddCustomBackdrops.txt` - manifest, the truth for load order:
+    `ACB.lua` -> `i18n/en.lua` -> `i18n/$(language).lua`
+  - `ACB.lua` - the whole addon; the sections, in load order, are listed at the top of the file.
+    The only intended global is `_G.ACB`.
+  - `i18n/` - language packs: `put(englishText, translation)`; English is the base pack, the
+    client-language pack overrides it; every user-facing string in the code is its English key.
+- `docs/` - `design.md` and `handoff_prompt.md` are tracked; everything else under `docs/` is
+  ignored (local notes).
+- `test/UISim/` - headless UI simulator (real sources + mock ESO UI/engine).
+
+## Build Commands
+
+There is no Gradle wrapper; use the system `gradle` command. Never pipe gradle output through
+tail/head/cat on Windows (the daemon inherits the pipe and the command hangs) - redirect to a
+file instead.
+
+```bash
+gradle distZip        # build the distribution zip (version = first line of changelog)
+gradle installToLive  # install to the ESO Live addons dir (needs ESO_LIVE_ADDONS_DIR in gradle.properties)
+gradle installToPTS   # install to the ESO PTS addons dir
+gradle upload         # upload to esoui.com - refuses until ext.addonId in build.gradle is set
+```
+
+`gradle.properties` lives at user level (`~/.gradle/gradle.properties`): `ESO_LIVE_ADDONS_DIR`,
+`ESO_PTS_ADDONS_DIR`, `com.esoui.apiToken`.
+
+## Type check
+
+Headless LuaLS (reads `.luarc.json`: ESO API defs + esoui source). Run after every edit batch,
+before handing over; the baseline is 0 problems - keep it there. `luac -p` is not a substitute
+(it cannot see a non-existent API name):
+
+```
+"$HOME/AppData/Local/nvim-data/mason/packages/lua-language-server/bin/lua-language-server.exe" --check=. --configpath=.luarc.json --checklevel=Warning --logpath=build/lslog --metapath=build/lsmeta > build/lscheck.txt 2>&1
+```
+
+(~20s warm; strip ANSI with `sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g'`). grep/find locate, they never
+verify an API name or receiver type - use the checker or the type definitions and say which.
+
+## Simulator
+
+`lua test/UISim/run.lua [scenario]` - loads the real sources against a mock ESO UI/engine
+(mock controls, anchors, SavedVariables, LibAddonMenu-2.0, slash commands, strict globals: an
+undefined global is an error). Run it after every edit batch. Every state-logic fix (who shows,
+hides, anchors, saves) ships with a scenario that fails on the previous revision
+(`ACB_SIM_SRC=<old addon dir> lua test/UISim/run.lua`). Scenarios live in
+`test/UISim/scenarios/*.lua` and use the `H.*` API in `harness.lua`. In-game verification is
+reserved for visuals and for engine facts the mock cannot model (draw order, hit-testing against
+native UI, scenes) - stop round-tripping state bugs through the maintainer. Extend the mock when
+a scenario needs an engine feature it lacks (scenes, cursor position, dialogs...).
+
+## Rules
+
+- i18n: every user-facing string goes through `t("English text")`; add the zh translation in
+  the same change; the other six packs are stubs (empty = English).
+- No `pcall`/`xpcall` anywhere: a known failure condition becomes an explicit guard; an unknown
+  one stays unguarded so the error surfaces with its stack.
+- Engine/UI behaviour is measured, never modelled: take the dump/screenshot and MEASURE before
+  theorising (positions, sizes, what moved and by how much); design experiments that change one
+  variable. Quote the user's observation back verbatim before building on it.
+- Evidence discipline for anything public (changelog, esoui replies): tag every conclusion
+  MEASURED / DOCUMENTED / INFERRED; only the first two may be written as fact.
+- State ownership: every place we override or fight native UI state needs a written contract -
+  what we change, when the native system re-applies it, when we re-assert, when we stand down.
+  A state that needs constant re-assertion is a design smell; the fix is structural.
+- Lua 5.1: no `\x` escapes; never use `#`/numeric-for on non-sequential tables.
+- SavedVariables: a structure/version change resets user data - ship a migration routine or do
+  not change it.
+- Release compliance (esoui.com): `## DependsOn` uses `>=` with the library's `## AddOnVersion`
+  integer; no global leakage (grep top-level assignments before release); credits for borrowed
+  code OR ideas go into the esoui description; AI use is disclosed there too; changelog goes to
+  the esoui Changelog tab (via `gradle upload`), newest first; zip only, no executables, no
+  nested zips; unfiltered high-frequency events are flagged (use `AddFilterForEvent`).
+- Scale semantics (measured in ADR, applies here too): child controls inherit the parent's
+  scale; `GetDimensions/GetWidth/GetHeight` return scale-INCLUDED values; anchor offsets inside
+  a scaled parent scale with it. Normalise with `dims / GetScale()` before mixing units.

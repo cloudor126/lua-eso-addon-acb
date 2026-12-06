@@ -1,0 +1,4 @@
+1.0
+
+### New Features
+- Add solid colour backdrops under the game's HUD, so faint UI elements get a readable background: `/acb add` creates a block at the screen centre; move the mouse near a block and its backing panel appears for dragging, window-style edge/corner resizing, colour, transparency and deletion. Changes are saved automatically.

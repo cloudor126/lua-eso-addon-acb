@@ -1,0 +1,1 @@
+-- ru pack: add translations here as put("English text", "translation") lines; empty = English
