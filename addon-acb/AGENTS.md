@@ -126,3 +126,7 @@ mirrors the engine (MEASURED): 1-based, and it never returns a nil-named child.
   zone children with OnMouseEnter (cursor + show) / OnMouseExit (check `GetUIMousePosition()` against
   the parent rect; still inside = sibling's enter follows). OnUpdate only while a button is held
   (drag), never for hover (owner's rule; burned: a hover tick, a stuck cursor, a vanishing handle).
+- Overlapping controls: never decide "the mouse left me" from geometry alone (the mouse can be
+  inside my rect and over ANOTHER control that overlaps it). Keep an invariant instead - at most one
+  handle shown; a new hover hides the previous one (burned: the first block's handle stayed when the
+  mouse crossed an overlap into the second block).

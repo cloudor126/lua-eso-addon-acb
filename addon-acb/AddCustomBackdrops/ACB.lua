@@ -278,6 +278,7 @@ l.removeView = function(id)
   local c = l.views[id]
   if not c then return end
   if l.drag and l.drag.view == c then l.cancelDrag() end
+  if l.shownHandle == c.handle then l.shownHandle = nil end
   l.views[id] = nil
   c:SetHidden(true)
   c.handle:SetAlpha(0)
@@ -435,6 +436,10 @@ local function mouseInRect(c, mx, my)
 end
 
 ---Fade the handle in/out (two one-shot alpha timelines per handle, created on first use).
+---INVARIANT: at most one handle is shown (one mouse). Showing a handle hides the previous one -
+---this is what ends the hover when the mouse crosses an OVERLAP into another block: geometry
+---cannot tell "a sibling of mine" from "the other block's zone" (burned: the first handle stayed).
+l.shownHandle = nil
 ---@type fun(handle: any, show: boolean)
 local function showHandle(handle, show)
   if not handle.fadeIn then
@@ -444,6 +449,12 @@ local function showHandle(handle, show)
     handle.fadeOut = ANIMATION_MANAGER:CreateTimeline()
     handle.fadeOut:InsertAnimation(ANIMATION_ALPHA, handle):SetAlphaValues(1, 0)
     handle.fadeOut:GetFirstAnimation():SetDuration(l.CFG.unfadeMs)
+  end
+  if show then
+    if l.shownHandle and l.shownHandle ~= handle then showHandle(l.shownHandle, false) end
+    l.shownHandle = handle
+  elseif l.shownHandle == handle then
+    l.shownHandle = nil
   end
   local tl, other = show and handle.fadeIn or handle.fadeOut, show and handle.fadeOut or handle.fadeIn
   if other:IsPlaying() then other:Stop() end

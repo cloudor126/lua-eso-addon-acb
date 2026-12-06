@@ -246,6 +246,26 @@ H.test("hover is event driven: zone enter sets cursor + fade, exit inside the ha
   H.tick(2); H.expect.near(h:GetAlpha(), 0, 1e-9, "hidden once the mouse is outside")
 end)
 
+H.test("overlap: moving from one block into an overlapping block through the shared area hides the first handle (one handle at a time)", function()
+  setup()
+  H.slash("/acb", "add")
+  local b2 = H.sv().blocks[2]
+  ACB.layout.setRect(b2, 750, 450, 1050, 650, W, Hh); ACB.applyBlock(b2) -- overlaps block 1's lower-right
+  local h1, h2 = H.ctrl(H1), H.ctrl(CONT .. "Block2Handle")
+  local H2 = CONT .. "Block2Handle"
+  moveTo(nil, Z("Pan"), 700, 450) -- block 1 only
+  H.tick(2); H.expect.near(h1:GetAlpha(), 1, 1e-9, "handle 1 shown")
+  moveTo(Z("Pan"), H2 .. "ZonePan", 850, 550) -- into the overlap: block 2's pan zone is on top there
+  H.expect.near(h1:GetAlpha(), 1, 1e-9, "handle 1 fades out (one frame later it is gone)")
+  H.tick(2)
+  H.expect.near(h1:GetAlpha(), 0, 1e-9, "handle 1 hidden although the mouse is still inside its rect")
+  H.expect.near(h2:GetAlpha(), 1, 1e-9, "handle 2 shown")
+  H.expect.eq(H.cursor(), MOUSE_CURSOR_PAN, "pan cursor")
+  moveTo(H2 .. "ZonePan", Z("Pan"), 700, 450) -- back into block 1 only
+  H.tick(2)
+  H.expect.near(h1:GetAlpha(), 1, 1e-9, "handle 1 back"); H.expect.near(h2:GetAlpha(), 0, 1e-9, "handle 2 hidden")
+end)
+
 H.test("drag pan: follows the mouse frame by frame (OnUpdate only while held) without touching the saved data; release writes it once with re-selected references", function()
   local b = setup()
   local before = { b.hRef, b.hOff, b.vRef, b.vOff, b.w, b.h }
