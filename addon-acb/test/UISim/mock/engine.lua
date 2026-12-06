@@ -213,6 +213,9 @@ end
 function ZO_LinkHandler_CreateLink(text, color, linkType, ...)
   return string.format("|H%d:%s|h[%s]|h", LINK_STYLE_BRACKETS, zo_strjoin(":", linkType, ...), text)
 end
+function ZO_LinkHandler_CreateLinkWithoutBrackets(text, color, linkType, ...)
+  return string.format("|H%d:%s|h%s|h", LINK_STYLE_DEFAULT, zo_strjoin(":", linkType, ...), text)
+end
 function ZO_LinkHandler_ParseLink(link)
   local linkStyle, data, text = link:match("|H(.-):(.-)|h(.-)|h")
   return text, linkStyle, zo_strsplit(":", data)

@@ -62,6 +62,15 @@ end
 
 local SM = {}
 SCENE_MANAGER = SM
+M.callWhen = {}
+function SM:CallWhen(name, state, func) -- one-shot: fires when the scene reaches `state`, then is removed
+  local list = M.callWhen[name]
+  if not list then
+    list = {}
+    M.callWhen[name] = list
+  end
+  table.insert(list, { state = state, func = func })
+end
 function SM:GetScene(name)
   local s = M.scenes[name]
   if not s then
@@ -75,7 +84,7 @@ function SM:GetCurrentSceneName() return M.current and M.current.name or nil end
 function SM:IsShowing(name) return M.current ~= nil and M.current.name == name end
 
 function M.reset()
-  M.scenes, M.log = {}, {}
+  M.scenes, M.log, M.callWhen = {}, {}, {}
   M.current = SM:GetScene("loading") -- addons load during the loading screen; hud shows afterwards
 end
 
@@ -90,6 +99,19 @@ function M.show(name)
   end
   for _, f in ipairs(nextScene.fragments) do
     if not f:IsShowing() then f:Show() end
+  end
+  local list = M.callWhen[name]
+  if list then
+       local i = 1
+    while i <= #list do
+      local cw = list[i]
+      if cw.state == SCENE_SHOWN then
+        table.remove(list, i)
+        cw.func()
+      else
+        i = i + 1
+      end
+    end
   end
 end
 

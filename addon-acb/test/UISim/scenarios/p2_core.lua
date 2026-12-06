@@ -141,8 +141,10 @@ H.test("list: one line per block with geometry, references and colour", function
   H.slash("/acb", "add")
   setRect(H.sv().blocks[1], 10, 20, 310, 220)
   H.slash("/acb", "list")
-  local line = H.chat()[#H.chat()]
-  H.expect.truthy(line:find("%[#1%]|h  300x200  L%+10 T%+20  rgb%(31,31,31%) 80%%$", 1), "line: " .. line)
+  local n = #H.chat()
+  H.expect.truthy(H.chat()[n - 1]:find("Click a line", 1, true), "header line: " .. H.chat()[n - 1])
+  local line = H.chat()[n]
+  H.expect.truthy(line:find("|H0:ACB:1|h#1  300x200  L%+10 T%+20  rgb%(31,31,31%) 80%%|h$", 1), "whole line is the link: " .. line)
 end)
 
 H.test("persistence: blocks survive a reload with their geometry and colour", function()
@@ -164,14 +166,21 @@ H.test("persistence: blocks survive a reload with their geometry and colour", fu
   H.expect.falsy(H.hidden(CONT .. "Block1"), "restored view visible")
 end)
 
+H.test("startup line is NOT printed on PLAYER_ACTIVATED itself (chat containers do not exist yet)", function()
+  H.reset({ noHud = true })
+  H.expect.eq(#H.chat(), 0, "nothing printed before the hud scene is shown")
+  H.showScene("hud")
+  H.expect.eq(#H.chat(), 1, "printed once hud is SHOWN")
+end)
+
 H.test("startup line once; /acb and /acb help print the help block", function()
   H.reset()
   local chat = H.chat()
-  H.expect.eq(#chat, 1, "one chat line after load")
+  H.expect.eq(#chat, 1, "one chat line after hud is shown")
   H.expect.truthy(chat[1]:find("ACB 1.0", 1, true) and chat[1]:find("/acb", 1, true), "startup line names the addon and the command: " .. chat[1])
-  H.fireEvent(EVENT_PLAYER_ACTIVATED) -- every zone load fires it again
-  H.tick(1)
-  H.expect.eq(#chat, 1, "startup line is not repeated")
+  H.fireEvent(EVENT_PLAYER_ACTIVATED) -- fires on every zone load and after /reloadui
+  H.showScene("inventory"); H.showScene("hud"); H.showScene("hudui"); H.showScene("hud")
+  H.expect.eq(#chat, 1, "startup line is not repeated (one-shot CallWhen + guard)")
   H.slash("/acb", "")
   H.expect.eq(#chat, 6, "help block is 5 lines")
   H.expect.truthy(chat[2]:find("ACB 1.0 - Add Custom Backdrops", 1, true), "header: " .. chat[2])
@@ -190,8 +199,8 @@ H.test("list lines carry a clickable [#id] link; clicking pulses that block; off
   local bd = H.ctrl(CONT .. "Block1Backdrop")
   H.slash("/acb", "list")
   local line = H.chat()[#H.chat()]
-  local link = line:match("|H1:ACB:1|h%[#1%]|h")
-  H.expect.truthy(link, "link in: " .. line)
+  local link = line:match("|H0:ACB:1|h.-|h")
+  H.expect.truthy(link, "whole-line link in: " .. line)
   H.expect.falsy(line:find("off-screen", 1, true), "on-screen block has no flag")
   H.expect.eq(H.playingCount(), 0, "nothing playing")
   H.expect.eq(H.fireLink(link, 1), true, "click handled")

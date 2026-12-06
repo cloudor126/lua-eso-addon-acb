@@ -343,14 +343,15 @@ local function describe(b)
   local rootW, rootH = rootSize()
   local lt, tp, rg, bt = l.rectOf(b, rootW, rootH)
   local off = (rg <= 0 or bt <= 0 or lt >= rootW or tp >= rootH) and ("  " .. t("off-screen")) or ""
-  return string.format("%s  %dx%d  %s%+d %s%+d  rgb(%d,%d,%d) %d%%%s",
-    ZO_LinkHandler_CreateLink("#" .. b.id, nil, LINK_TYPE, b.id),
-    px(b.w), px(b.h),
+  local text = string.format("#%d  %dx%d  %s%+d %s%+d  rgb(%d,%d,%d) %d%%%s",
+    b.id, px(b.w), px(b.h),
     REF_NAME[b.hRef] or "?", px(b.hOff), REF_NAME[b.vRef] or "?", px(b.vOff),
     px(b.r * 255), px(b.g * 255), px(b.b * 255), px(b.a * 100), off)
+  -- the whole line is the link (no brackets): a bare [#n] was not recognisable as clickable
+  return ZO_LinkHandler_CreateLinkWithoutBrackets(text, nil, LINK_TYPE, b.id)
 end
 
----A [#id] link was clicked: pulse that block. Registered for both link events the chat fires (ZOS's
+---A /acb list line was clicked: pulse that block. Registered for both link events the chat fires (ZOS's
 ---chat router does the same); returns true = handled, so no "unhandled link" fallback fires.
 ---@type fun(link: string, button: number, text: string, style: string, linkType: string, data: string): boolean?
 local function onLinkClicked(_, _, _, _, linkType, data)
@@ -394,6 +395,8 @@ l.onSlash = function(args)
   elseif cmd == "list" then
     if #l.blocks() == 0 then
       printLine(t("No blocks. Use /acb add"))
+    else
+      printLine(t("Click a line to make that block pulse:"))
     end
     for _, b in ipairs(l.blocks()) do
       printLine(describe(b))
@@ -438,17 +441,16 @@ local function onLoaded(_, name)
   createContainer()
   registerSceneGating()
   l.rebuild()
+  -- One chat line so users learn the command. NOT on PLAYER_ACTIVATED: the chat system builds its
+  -- containers during that event (SharedChatSystem:InitializeSharedEvents -> TryLoadingSettings) and
+  -- the router drops a system message that arrives before they exist (MEASURED 2026-12-06: the line
+  -- never showed). The hud scene reaching SHOWN is after that, and CallWhen is one-shot.
+  SCENE_MANAGER:CallWhen("hud", SCENE_SHOWN, function()
+    if l.startupPrinted then return end
+    l.startupPrinted = true
+    printLine(string.format(t("%s loaded. Type /acb for help."), "ACB " .. VERSION))
+  end)
 end
-
----One chat line when the player is activated, so users learn the command. PLAYER_ACTIVATED fires
----again on every zone load: unregister after the first time.
----@type fun()
-local function onPlayerActivated()
-  EVENT_MANAGER:UnregisterForEvent(NAME, EVENT_PLAYER_ACTIVATED)
-  printLine(string.format(t("%s loaded. Type /acb for help."), "ACB " .. VERSION))
-end
-
-EVENT_MANAGER:RegisterForEvent(NAME, EVENT_PLAYER_ACTIVATED, onPlayerActivated)
 
 EVENT_MANAGER:RegisterForEvent(NAME, EVENT_ADD_ON_LOADED, onLoaded)
 SLASH_COMMANDS["/acb"] = l.onSlash

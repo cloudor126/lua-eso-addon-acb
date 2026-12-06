@@ -10,5 +10,6 @@ put("%s loaded. Type /acb for help.", "%s 已加载。输入 /acb 查看帮助�
 put("add a block at the screen centre", "在屏幕中央添加一个色块")
 put("list all blocks (click a # to make that block pulse)", "列出所有色块（点击编号，对应色块会跳动示意）")
 put("off-screen", "在屏幕外")
+put("Click a line to make that block pulse:", "点击某一行，对应色块会跳动示意：")
 put("delete block #n (n as shown by /acb list)", "删除色块 #n（n 见 /acb list）")
 put("show this help", "显示本帮助")
