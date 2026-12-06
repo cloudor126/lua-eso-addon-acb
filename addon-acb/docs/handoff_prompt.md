@@ -18,12 +18,10 @@
 
 ## 今天从哪里开始
 
-按 `docs/design.md` 的分期，先做 **P1 spikes（S1–S5）**。第一步：把 S1、S2、S3 的 `/script`
-命令一次性整理好发给我（每条附"期望看到什么"），我去游戏里跑并把输出贴回来；你把结果记回
-`docs/design.md` 的对应条目。等待期间做不依赖 spike 结果的事：在模拟器里补齐场景/光标/对话框的
-mock，以及 P2 的模型与锚点换算逻辑（纯 Lua，可先写场景）。
-
-S1 若推翻"GuiRoot 首子插入"方案，先改设计再动工。
+P1–P4 已全部关单（见 `docs/design.md` 的分期状态）：核心、衬底、编辑窗（自建取色器 + RGB/不透明度）、极简面板都在游戏内确认。
+当前在 **P5 发布准备**：清单在 `docs/design.md` 的 P5 条目，i18n/changelog/合规检查已闭环
+（`scenarios/p5_release.lua`）。剩余：owner 在 esoui.com 建页并填 `ext.addonId`，起草 esoui 描述
+（含 AI 使用声明），发布前最后一轮游戏内检查（干净 SV 冷启动、面板中文）。
 
 ## 工作方式
 

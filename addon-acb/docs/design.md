@@ -222,6 +222,23 @@ S5 首跑（owner）：`S5 armed` 有输出，enter/exit 全无——色块已�
   （CT_SLIDER 默认竖向）；窗口可拖拽（按住空白处）；加提示文字；数值框实时跟随滑条，去掉只读百分比。
   **LAM 面板（owner 决定：极简）**：只做可发现性——使用说明描述 + 「新建色块」+ 「在聊天框列出色块」两个按钮，不做列表；世界内编辑。
   状态（2026-12-06）：面板已实现（`scenarios/p4_panel.lua`）。待 owner 游戏内批量：编辑窗（横向滑条、拖拽、文字、自动隐藏）、面板。
+  编辑窗三版（owner 反馈）：ZOS 的 `COLOR_PICKER` 对话框居中会盖住色块 → **自建取色器**（CT_COLORSELECT 色轮+点、竖向明度条 `1-value`、
+  横向不透明度条 + 渐变、实时预览、hex）；英文提示被截断（固定高度 + WORD_WRAP，ZOS 从不用）→ 照 LAM 说明文字的做法
+  **只设宽度不设高度**；再改为**游标式自动排版**：每段文字放好后用 `GetTextHeight()` 实测高度推进游标，窗口高度 =
+  内容底边 + 16（任何翻译折行只撑高不重叠；间距集中在 GAP/SECTION/INSET）；**窗内只留短句，长说明放悬浮提示**
+  （标题、Color、RGB、Opacity）。补 RGB 数值框（0–255，回车/失焦生效、钳位、非数字忽略），四个数值框在拖色轮/
+  明度条/不透明度条时实时跟随（仅正在输入的框不覆盖）。UI 字符串统一美式英语（color/center）。
+  **P4 状态（2026-12-06）：关单。** owner 复测通过（布局、RGB、实时跟随、间距、自适应高度、悬浮提示）。
+- **P5 发布准备**：i18n 全量、changelog、esoui 描述（含 AI 使用声明）、上传。
+  - [x] i18n 完整性（`scenarios/p5_release.lua`，对上一版失败）：每个 `t()` 键在 en/zh 都有条目、无死条目、zh 运行时可翻译。
+    查出并修复：`HOW TO USE` 的键和值在语言包里写成单引号 `'...\\n...'`（字面反斜杠+n），与代码里的真换行键不相等 →
+    **中文客户端的面板说明一直是英文且带字面 `\n`**；`Edit block #%d` 缺翻译；`centre` → `center`。
+  - [x] 玩家可读文本全部美式英语（代码键、en 值、清单、changelog）；无全局泄漏（顶层无非 local 赋值；二次加载不新增全局）；
+    清单形状（DependsOn `>=43`、AddOnVersion 占位、加载顺序）与 changelog 形状（首行版本号）。
+  - [x] `changelog` 1.0.0（仅 MEASURED/DOCUMENTED 条目）。
+  - [ ] esoui 页面：owner 建页 → 填 `build.gradle` 的 `ext.addonId` → `gradle distZip` 核对 zip 内容（仅插件目录）→ `gradle upload`。
+  - [ ] esoui 描述：功能、用法、致谢（拖拽衬底的想法来自 ADR/CraftStore；LAM 的控件配方；ZOS 贴图）、AI 使用声明——起草后 owner 过目。
+  - [ ] 发布前游戏内最后一轮：删除 `ACBSV` 冷启动 → add / list / edit / delete → `/reloadui` 保留；设置面板说明为中文（HOW TO USE 修复后）。
 - **P5 打磨**：i18n（zh 全量）、游戏内观感一次性批量验证、changelog、esoui 描述（AI 使用声明）、发布。
 
 ## 验证纪律
