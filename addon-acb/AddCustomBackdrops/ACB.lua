@@ -1,6 +1,7 @@
 local NAME = "AddCustomBackdrops"
 local GLOBAL = "ACB" -- the addon's global handle (language packs and other addons use it)
 local VERSION = "@@ADDON_VERSION@@"
+local AUTHOR = "Cloudor"
 local SV_NAME = "ACBSV"
 local SV_VERSION = 1
 
@@ -327,8 +328,20 @@ end
 l.USAGE = "/acb add | list | delete <n> | help"
 
 ---@type fun(msg: string)
+local function printRaw(msg)
+  CHAT_SYSTEM:AddMessage(msg) -- ZOS's compatibility alias for CHAT_ROUTER:AddSystemMessage (the supported path)
+end
+
+---@type fun(msg: string)
 local function printLine(msg)
-  CHAT_SYSTEM:AddMessage(string.format("|cFFD7B4ACB|r %s", msg))
+  printRaw(string.format("|cFFD7B4ACB|r %s", msg))
+end
+
+---Startup line, LUIE style: yellow [tag], green "name by author[server]", white version + hint.
+---@type fun(): string
+local function startupLine()
+  return "|cFFFF00[" .. NAME .. "]|r |c00C000Add Custom Backdrops by " .. AUTHOR
+    .. "[PC_NA]|r |cFFFFFF" .. string.format(t("v%s loaded. Type /acb for help."), VERSION) .. "|r"
 end
 
 local REF_NAME = { [LEFT] = "L", [RIGHT] = "R", [CENTER] = "C", [TOP] = "T", [BOTTOM] = "B" }
@@ -448,7 +461,7 @@ local function onLoaded(_, name)
   SCENE_MANAGER:CallWhen("hud", SCENE_SHOWN, function()
     if l.startupPrinted then return end
     l.startupPrinted = true
-    printLine(string.format(t("%s loaded. Type /acb for help."), "ACB " .. VERSION))
+    printRaw(startupLine())
   end)
 end
 

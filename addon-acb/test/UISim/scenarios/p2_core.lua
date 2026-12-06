@@ -177,7 +177,7 @@ H.test("startup line once; /acb and /acb help print the help block", function()
   H.reset()
   local chat = H.chat()
   H.expect.eq(#chat, 1, "one chat line after hud is shown")
-  H.expect.truthy(chat[1]:find("ACB 1.0", 1, true) and chat[1]:find("/acb", 1, true), "startup line names the addon and the command: " .. chat[1])
+  H.expect.truthy(chat[1]:find("|cFFFF00[AddCustomBackdrops]|r |c00C000Add Custom Backdrops by Cloudor[PC_NA]|r |cFFFFFFv1.0 loaded. Type /acb for help.|r", 1, true), "startup line, LUIE style: " .. chat[1])
   H.fireEvent(EVENT_PLAYER_ACTIVATED) -- fires on every zone load and after /reloadui
   H.showScene("inventory"); H.showScene("hud"); H.showScene("hudui"); H.showScene("hud")
   H.expect.eq(#chat, 1, "startup line is not repeated (one-shot CallWhen + guard)")
