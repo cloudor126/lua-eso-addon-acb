@@ -121,3 +121,8 @@ mirrors the engine (MEASURED): 1-based, and it never returns a nil-named child.
 - Custom fields on controls: never reuse names the mock (or any API) gives a meaning - `alpha`,
   `hidden`, `scale`, `handlers`, `text`... The simulator's Control stores `alpha` as a value, so a
   button stored as `handle.alpha` crashed `GetAlpha()` (burned). Prefix intent: `btnAlpha`, `fadeIn`.
+- Mouse tracking: ESO controls have no OnMouseMove (esoui never uses it) and a control's OnMouseExit
+  fires when the mouse moves onto its child. Prefer event-driven hover: transparent mouse-enabled
+  zone children with OnMouseEnter (cursor + show) / OnMouseExit (check `GetUIMousePosition()` against
+  the parent rect; still inside = sibling's enter follows). OnUpdate only while a button is held
+  (drag), never for hover (owner's rule; burned: a hover tick, a stuck cursor, a vanishing handle).

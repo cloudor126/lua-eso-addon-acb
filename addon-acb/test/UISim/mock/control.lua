@@ -283,7 +283,7 @@ function Control:SetDesaturation(d) self.desaturation = d end
 function Control:SetBlendMode() end
 function Control:SetCenterColor(r, g, b, a) self.centerColor = { r, g, b, a } end
 function Control:SetEdgeColor(r, g, b, a) self.edgeColor = { r, g, b, a } end
-function Control:SetEdgeTexture() end
+function Control:SetEdgeTexture(file, w, h, corner) self.edgeTexture = { file, w, h, corner } end
 function Control:SetMinMax() end
 function Control:SetValue() end
 function Control:SetNormalTexture(t) self.normalTexture = t end

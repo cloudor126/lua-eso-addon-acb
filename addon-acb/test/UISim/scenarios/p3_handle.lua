@@ -1,12 +1,13 @@
--- P3 hover handle: geometry, hit zones, drag/resize math, hover fade + cursor, drag state machine and
--- save timing, clamp, tool buttons, scene inheritance. The engine fact behind the oversized handle
--- (parts covered by mouse-enabled native UI are not hittable) was closed by spike S5.
+-- P3 hover handle: zone tiling, hit-zone math, drag/resize math, event-driven hover + cursor, drag state
+-- machine and save timing (OnUpdate only while held), clamp, tool buttons, scene inheritance. The
+-- engine fact behind the oversized handle (parts covered by mouse-enabled native UI are not
+-- hittable) was closed by spike S5.
 local CONT = "ACBContainer"
 local W, Hh = 1920, 1080
 local H1 = CONT .. "Block1Handle"
-local MARGIN = 12
+local MARGIN, BAND, CORNER = 24, 12, 24
 
-local function setup() -- one block at a known place: (600,400)-(900,600), 300x200
+local function setup() -- one block at a known place: (600,400)-(900,600), 300x200; handle (576,376)-(924,624)
   H.reset()
   H.slash("/acb", "add")
   local b = H.sv().blocks[1]
@@ -15,8 +16,15 @@ local function setup() -- one block at a known place: (600,400)-(900,600), 300x2
   return b
 end
 local function rect(name) local l, t, r, b = H.rect(name); return l, t, r, b end
+local function Z(name) return H1 .. "Zone" .. name end
+-- the engine's event order when the mouse moves from control A to control B: A.OnMouseExit, B.OnMouseEnter
+local function moveTo(from, to, x, y)
+  H.mouse(x, y)
+  if from then H.fire(from, "OnMouseExit") end
+  if to then H.fire(to, "OnMouseEnter") end
+end
 
-H.test("handle: second child of the wrapper (drawn above the surface), extends the margin on all sides, alpha 0, mouse on, handlers wired", function()
+H.test("handle: second child of the wrapper (drawn above the surface), extends the margin, visual only; nine zone children tile it exactly", function()
   setup()
   local view, h = H.ctrl(CONT .. "Block1"), H.ctrl(H1)
   H.expect.truthy(h, "handle exists ($(parent)Handle)")
@@ -26,18 +34,35 @@ H.test("handle: second child of the wrapper (drawn above the surface), extends t
   H.expect.eq(l, 600 - MARGIN, "left"); H.expect.eq(t, 400 - MARGIN, "top")
   H.expect.eq(r, 900 + MARGIN, "right"); H.expect.eq(b, 600 + MARGIN, "bottom")
   H.expect.eq(h:GetAlpha(), 0, "transparent")
-  H.expect.falsy(h:IsHidden(), "not hidden: hidden controls get no mouse events")
-  H.expect.truthy(h:IsMouseEnabled(), "mouse enabled")
+  H.expect.falsy(h:IsHidden(), "not hidden")
+  H.expect.falsy(h:IsMouseEnabled(), "the handle itself takes no mouse: the zones do")
   H.expect.falsy(view:IsMouseEnabled(), "wrapper takes no mouse")
   H.expect.falsy(view.backdrop:IsMouseEnabled(), "colour surface takes no mouse")
+  H.expect.eq(h.edgeTexture[4], BAND, "the edge texture IS the resize band")
   local hs = H.handlers(H1)
-  for _, ev in ipairs({ "OnMouseEnter", "OnMouseExit", "OnMouseMove", "OnMouseDown", "OnMouseUp" }) do
-    H.expect.truthy(hs[ev], "handler " .. ev)
+  H.expect.falsy(hs.OnMouseEnter or hs.OnMouseExit or hs.OnMouseDown or hs.OnMouseUp or hs.OnUpdate or hs.OnMouseMove, "no handlers on the handle")
+  -- zones: exact tiling of (576,376)-(924,624) with band 12 and corner 24
+  local tiles = {
+    NW = { 576, 376, 600, 400 }, N = { 600, 376, 900, 388 }, NE = { 900, 376, 924, 400 },
+    W = { 576, 400, 588, 600 }, Pan = { 588, 388, 912, 612 }, E = { 912, 400, 924, 600 },
+    SW = { 576, 600, 600, 624 }, S = { 600, 612, 900, 624 }, SE = { 900, 600, 924, 624 },
+  }
+  for name, tr in pairs(tiles) do
+    local z = H.ctrl(Z(name))
+    H.expect.truthy(z, "zone " .. name)
+    local zl, zt, zr, zb = rect(Z(name))
+    H.expect.eq(zl, tr[1], name .. " l"); H.expect.eq(zt, tr[2], name .. " t"); H.expect.eq(zr, tr[3], name .. " r"); H.expect.eq(zb, tr[4], name .. " b")
+    H.expect.eq(z.zone, name == "Pan" and "pan" or name:lower(), name .. " zone tag")
+    H.expect.truthy(z:IsMouseEnabled(), name .. " mouse"); H.expect.eq(z:GetAlpha(), 0, name .. " invisible")
+    local zs = H.handlers(Z(name))
+    for _, ev in ipairs({ "OnMouseEnter", "OnMouseExit", "OnMouseDown", "OnMouseUp" }) do
+      H.expect.truthy(zs[ev], name .. " handler " .. ev)
+    end
+    H.expect.falsy(zs.OnMouseMove, "no OnMouseMove anywhere")
   end
-  H.expect.falsy(hs.OnUpdate, "no OnUpdate until a drag starts")
 end)
 
-H.test("tool buttons: 24x24 along the handle's top edge, right-aligned, delete rightmost; swatches show the block's colour/alpha", function()
+H.test("tool buttons: 24x24 along the handle's top edge, right-aligned, delete rightmost, hit before the zones; swatches show the block's colour/alpha", function()
   local b = setup()
   local del, alpha, colour = H.ctrl(H1 .. "Delete"), H.ctrl(H1 .. "Alpha"), H.ctrl(H1 .. "Colour")
   H.expect.truthy(del and alpha and colour, "three buttons")
@@ -47,31 +72,34 @@ H.test("tool buttons: 24x24 along the handle's top edge, right-aligned, delete r
   H.expect.eq(right(alpha), hr - 4 - 24 - 4, "alpha left of delete")
   H.expect.eq(right(colour), hr - 4 - 2 * (24 + 4), "colour left of alpha")
   local _, t = rect(del:GetName())
-  H.expect.eq(t, ht + 4, "top 4 px inside the handle's top edge (straddles the block's top edge)")
+  H.expect.eq(t, ht + 4, "top 4 px inside the handle's top edge")
   for _, c in ipairs({ del, alpha, colour }) do
     local w, hh = H.dims(c:GetName())
     H.expect.eq(w, 24, "button width"); H.expect.eq(hh, 24, "button height")
     H.expect.truthy(c:IsMouseEnabled(), "button takes the mouse")
-    H.expect.eq(c:GetParent():GetName(), H1, "child of the handle (hit before the handle itself)")
+    H.expect.eq(c:GetParent():GetName(), H1, "child of the handle")
+    H.expect.truthy(H.handlers(c:GetName()).OnMouseEnter and H.handlers(c:GetName()).OnMouseExit, "enter/exit for the cursor")
   end
   H.expect.truthy(del.normalTexture:find("closebutton_up", 1, true), "delete uses the close button texture")
   H.expect.truthy(H.handlers(del:GetName()).OnMouseUp, "delete clickable")
+  H.expect.eq(colour.edgeTexture[4], 3, "colour swatch: visible 3 px frame")
+  H.expect.eq(alpha.edgeTexture[4], 3, "alpha swatch: visible 3 px frame")
   H.expect.eq(colour.centerColor[1], b.r, "colour swatch shows the colour")
   H.expect.eq(colour.centerColor[4], 1, "colour swatch opaque")
   H.expect.eq(H.ctrl(H1 .. "AlphaFill").centerColor[4], b.a, "alpha swatch shows the alpha")
   H.expect.falsy(H.handlers(colour:GetName()).OnMouseUp, "colour editor arrives in P4")
 end)
 
-H.test("hit zones: corners beat edges, edges beat the middle; cursor per zone", function()
+H.test("hit-zone math (zoneAt/cursorFor stay available for the one-off checks after a drag)", function()
   local z = ACB.handle.zoneAt
-  H.expect.eq(z(2, 2, 324, 224), "nw", "nw corner"); H.expect.eq(z(322, 2, 324, 224), "ne", "ne corner")
-  H.expect.eq(z(2, 222, 324, 224), "sw"); H.expect.eq(z(322, 222, 324, 224), "se")
-  H.expect.eq(z(5, 50, 324, 224), "w", "west edge (6 px) outside the 12 px corner"); H.expect.eq(z(319, 50, 324, 224), "e")
-  H.expect.eq(z(50, 4, 324, 224), "n"); H.expect.eq(z(50, 220, 324, 224), "s")
-  H.expect.eq(z(50, 50, 324, 224), "pan"); H.expect.eq(z(160, 112, 324, 224), "pan")
-  H.expect.eq(z(5, 5, 324, 224), "nw", "inside both an edge and a corner zone: the corner wins")
+  H.expect.eq(z(2, 2, 348, 248), "nw", "nw corner"); H.expect.eq(z(23, 23, 348, 248), "nw", "corner square is 24x24")
+  H.expect.eq(z(346, 2, 348, 248), "ne"); H.expect.eq(z(2, 246, 348, 248), "sw"); H.expect.eq(z(346, 246, 348, 248), "se")
+  H.expect.eq(z(5, 100, 348, 248), "w", "west band (12 px)"); H.expect.eq(z(343, 100, 348, 248), "e")
+  H.expect.eq(z(100, 4, 348, 248), "n"); H.expect.eq(z(100, 244, 348, 248), "s")
+  H.expect.eq(z(18, 100, 348, 248), "pan", "inner 12 px ring: move"); H.expect.eq(z(30, 30, 348, 248), "pan")
+  H.expect.eq(z(174, 124, 348, 248), "pan", "block centre: move")
+  H.expect.eq(z(5, 5, 348, 248), "nw", "corner beats band")
   H.expect.eq(ACB.handle.cursorFor("nw"), MOUSE_CURSOR_RESIZE_NWSE, "cursor nw/se")
-  H.expect.eq(ACB.handle.cursorFor("se"), MOUSE_CURSOR_RESIZE_NWSE)
   H.expect.eq(ACB.handle.cursorFor("ne"), MOUSE_CURSOR_RESIZE_NESW, "cursor ne/sw")
   H.expect.eq(ACB.handle.cursorFor("n"), MOUSE_CURSOR_RESIZE_NS, "cursor n/s")
   H.expect.eq(ACB.handle.cursorFor("e"), MOUSE_CURSOR_RESIZE_EW, "cursor e/w")
@@ -100,77 +128,94 @@ H.test("resize math: pan moves everything, edges/corners keep the opposite side,
   H.expect.eq(c4.l, 100, "inside: untouched"); H.expect.eq(c4.t, 100)
 end)
 
-H.test("hover: enter fades in with the zone cursor, move re-zones, exit fades out and resets; exit during a drag is ignored", function()
+H.test("hover is event driven: zone enter sets cursor + fade, exit inside the handle is a no-op, exit outside hides; buttons keep it shown; no OnUpdate while hovering", function()
   setup()
   local h = H.ctrl(H1)
-  H.mouse(750, 500) -- middle: pan zone
-  H.fire(H1, "OnMouseEnter")
-  H.expect.eq(H.cursor(), MOUSE_CURSOR_PAN, "pan cursor in the middle")
+  moveTo(nil, Z("Pan"), 750, 500)
+  H.expect.eq(H.cursor(), MOUSE_CURSOR_PAN, "pan cursor in the move area")
   H.expect.eq(H.playingCount(), 1, "fade-in playing")
+  H.expect.falsy(H.handlers(H1).OnUpdate, "no per-frame code while hovering")
   H.tick(3); H.expect.near(h:GetAlpha(), 1, 1e-9, "faded in")
-  H.fire(H1, "OnMouseExit")
-  H.expect.eq(H.cursor(), MOUSE_CURSOR_DO_NOT_CARE, "cursor reset")
-  H.tick(2); H.expect.near(h:GetAlpha(), 0, 1e-9, "faded out")
-  H.mouse(600 - MARGIN + 2, 400 - MARGIN + 2) -- nw corner of the handle
-  H.fire(H1, "OnMouseEnter"); H.expect.eq(H.cursor(), MOUSE_CURSOR_RESIZE_NWSE, "corner cursor")
-  H.mouse(750, 400 - MARGIN + 3) -- north edge
-  H.fire(H1, "OnMouseMove"); H.expect.eq(H.cursor(), MOUSE_CURSOR_RESIZE_NS, "move re-zones")
-  H.tick(2); H.expect.near(h:GetAlpha(), 1, 1e-9, "shown")
-  H.fire(H1, "OnMouseDown", 1)
-  H.expect.truthy(H.handlers(H1).OnUpdate, "drag drives OnUpdate")
-  H.fire(H1, "OnMouseExit"); H.tick(2)
-  H.expect.near(h:GetAlpha(), 1, 1e-9, "exit during the drag does not hide the handle")
-  H.expect.eq(H.cursor(), MOUSE_CURSOR_RESIZE_NS, "cursor kept during the drag")
-  H.fire(H1, "OnMouseUp", 1)
-  H.expect.falsy(H.handlers(H1).OnUpdate, "OnUpdate removed on release")
-  H.expect.eq(H.cursor(), MOUSE_CURSOR_DO_NOT_CARE, "cursor reset on release")
-  H.tick(2); H.expect.near(h:GetAlpha(), 1, 1e-9, "still shown until the mouse leaves")
-  H.fire(H1, "OnMouseExit"); H.tick(2); H.expect.near(h:GetAlpha(), 0, 1e-9, "then hidden")
+  moveTo(Z("Pan"), Z("NW"), 578, 378); H.expect.eq(H.cursor(), MOUSE_CURSOR_RESIZE_NWSE, "nw corner cursor")
+  H.expect.near(h:GetAlpha(), 1, 1e-9, "exit inside the handle did not hide it")
+  moveTo(Z("NW"), Z("N"), 750, 380); H.expect.eq(H.cursor(), MOUSE_CURSOR_RESIZE_NS, "north band cursor")
+  moveTo(Z("N"), Z("Pan"), 750, 392); H.expect.eq(H.cursor(), MOUSE_CURSOR_PAN, "back to pan in the inner ring (the reported stuck-cursor case)")
+  moveTo(Z("Pan"), Z("E"), 920, 500); H.expect.eq(H.cursor(), MOUSE_CURSOR_RESIZE_EW, "east band cursor")
+  -- onto the delete button (engine: E exit, button enter): shown, arrow cursor
+  local dl, dt = rect(H1 .. "Delete")
+  moveTo(Z("E"), H1 .. "Delete", dl + 12, dt + 12)
+  H.expect.near(h:GetAlpha(), 1, 1e-9, "handle stays while over a button")
+  H.expect.eq(H.cursor(), MOUSE_CURSOR_DO_NOT_CARE, "the button owns the cursor")
+  -- outside: hidden, cursor reset
+  moveTo(H1 .. "Delete", nil, 100, 100)
+  H.expect.eq(H.cursor(), MOUSE_CURSOR_DO_NOT_CARE, "cursor reset outside")
+  H.tick(2); H.expect.near(h:GetAlpha(), 0, 1e-9, "hidden once the mouse is outside")
 end)
 
-H.test("drag pan: follows the mouse frame by frame without touching the saved data; release writes it once with re-selected references", function()
+H.test("drag pan: follows the mouse frame by frame (OnUpdate only while held) without touching the saved data; release writes it once with re-selected references", function()
   local b = setup()
   local before = { b.hRef, b.hOff, b.vRef, b.vOff, b.w, b.h }
-  H.mouse(750, 500); H.fire(H1, "OnMouseEnter"); H.fire(H1, "OnMouseDown", 1)
-  H.mouse(700, 450) -- 50 px up-left
-  H.tick(1)
+  moveTo(nil, Z("Pan"), 750, 500)
+  H.fire(Z("Pan"), "OnMouseDown", 1)
+  H.expect.truthy(H.handlers(H1).OnUpdate, "the held drag drives OnUpdate")
+  H.mouse(700, 450); H.tick(1)
   local l, t, r, bt = rect(CONT .. "Block1")
   H.expect.eq(l, 550, "moved left"); H.expect.eq(t, 350, "moved up"); H.expect.eq(r, 850); H.expect.eq(bt, 550)
   H.expect.eq(b.hRef, before[1], "SV untouched during the drag"); H.expect.eq(b.hOff, before[2]); H.expect.eq(b.vOff, before[4])
   local hl, _, hr = rect(H1); H.expect.eq(hl, 550 - MARGIN, "handle follows"); H.expect.eq(hr, 850 + MARGIN)
   H.mouse(400, 350); H.tick(1)
   l, t, r, bt = rect(CONT .. "Block1"); H.expect.eq(l, 250, "second frame"); H.expect.eq(t, 250)
-  H.fire(H1, "OnMouseUp", 1)
-  H.expect.falsy(H.handlers(H1).OnUpdate)
+  H.fire(Z("Pan"), "OnMouseUp", 1)
+  H.expect.falsy(H.handlers(H1).OnUpdate, "OnUpdate gone with the release")
   -- (250,250)-(550,450): x -> LEFT 250 (RIGHT -1370, CENTRE -560); y -> CENTRE -190 (TOP 250, BOTTOM -630)
   H.expect.eq(b.hRef, LEFT, "hRef re-selected"); H.expect.eq(b.hOff, 250)
   H.expect.eq(b.vRef, CENTER, "vRef re-selected"); H.expect.eq(b.vOff, -190)
   H.expect.eq(b.w, 300); H.expect.eq(b.h, 200)
   H.expect.eq(H.anchor(CONT .. "Block1").point, LEFT, "re-anchored with the combined point")
+  H.expect.eq(H.cursor(), MOUSE_CURSOR_PAN, "released over the move area: the cursor is the pan cursor")
   H.tick(1); l, t, r, bt = rect(CONT .. "Block1"); H.expect.eq(l, 250, "stable after release"); H.expect.eq(t, 250)
 end)
 
-H.test("drag resize: east edge grows with the left side fixed, nw corner moves both, min size 10, clamp keeps 20 px on screen", function()
+H.test("drag out and release outside: shown throughout, committed, then hidden and reset; exit during the drag is ignored", function()
   local b = setup()
-  H.mouse(909, 500); H.fire(H1, "OnMouseEnter"); H.expect.eq(H.cursor(), MOUSE_CURSOR_RESIZE_EW, "east edge cursor")
-  H.fire(H1, "OnMouseDown", 1); H.mouse(959, 530); H.tick(1) -- dx 50, dy ignored
+  local h = H.ctrl(H1)
+  moveTo(nil, Z("Pan"), 750, 500)
+  H.fire(Z("Pan"), "OnMouseDown", 1)
+  moveTo(Z("Pan"), nil, 1500, 1500) -- the zone's exit fires while the button is held
+  H.tick(2)
+  H.expect.near(h:GetAlpha(), 1, 1e-9, "exit during the drag does not hide the handle")
+  H.expect.eq(H.cursor(), MOUSE_CURSOR_PAN, "cursor kept during the drag")
+  H.fire(Z("Pan"), "OnMouseUp", 1)
+  H.expect.falsy(H.handlers(H1).OnUpdate, "OnUpdate removed")
+  H.tick(2)
+  H.expect.near(h:GetAlpha(), 0, 1e-9, "released outside: hidden")
+  H.expect.eq(H.cursor(), MOUSE_CURSOR_DO_NOT_CARE, "cursor reset")
+  local l, t = rect(CONT .. "Block1")
+  H.expect.eq(l, 1350, "committed: clamped rect"); H.expect.eq(t, 1060)
+  H.expect.eq(b.hRef, RIGHT, "SV: nearest reference re-selected"); H.expect.eq(b.hOff, -270, "SV written once")
+end)
+
+H.test("drag resize: east band grows with the left side fixed, nw corner moves both, min size 10, clamp keeps 20 px on screen", function()
+  local b = setup()
+  moveTo(nil, Z("E"), 921, 500); H.expect.eq(H.cursor(), MOUSE_CURSOR_RESIZE_EW, "east band cursor")
+  H.fire(Z("E"), "OnMouseDown", 1); H.mouse(959, 530); H.tick(1) -- dx 38, dy ignored
   local l, t, r, bt = rect(CONT .. "Block1")
-  H.expect.eq(l, 600, "left fixed"); H.expect.eq(r, 950, "right +50"); H.expect.eq(t, 400); H.expect.eq(bt, 600)
-  H.fire(H1, "OnMouseUp", 1)
-  H.expect.eq(b.w, 350, "SV width on release"); H.expect.eq(b.h, 200)
-  H.mouse(600 - MARGIN + 2, 400 - MARGIN + 2); H.fire(H1, "OnMouseEnter"); H.expect.eq(H.cursor(), MOUSE_CURSOR_RESIZE_NWSE, "nw corner cursor")
-  H.fire(H1, "OnMouseDown", 1); H.mouse(640 - MARGIN + 2, 440 - MARGIN + 2); H.tick(1) -- corner 40 px down-right
+  H.expect.eq(l, 600, "left fixed"); H.expect.eq(r, 938, "right +38"); H.expect.eq(t, 400); H.expect.eq(bt, 600)
+  H.fire(Z("E"), "OnMouseUp", 1)
+  H.expect.eq(b.w, 338, "SV width on release"); H.expect.eq(b.h, 200)
+  moveTo(nil, Z("NW"), 578, 378); H.expect.eq(H.cursor(), MOUSE_CURSOR_RESIZE_NWSE, "nw corner cursor")
+  H.fire(Z("NW"), "OnMouseDown", 1); H.mouse(618, 418); H.tick(1) -- corner 40 px down-right
   l, t, r, bt = rect(CONT .. "Block1")
-  H.expect.eq(l, 640, "left +40"); H.expect.eq(t, 440); H.expect.eq(r, 950, "right fixed"); H.expect.eq(bt, 600, "bottom fixed")
-  H.fire(H1, "OnMouseUp", 1); H.expect.eq(b.w, 310, "SV width"); H.expect.eq(b.h, 160, "SV height")
-  H.mouse(640 - MARGIN + 2, 520); H.fire(H1, "OnMouseEnter"); H.expect.eq(H.cursor(), MOUSE_CURSOR_RESIZE_EW, "west edge cursor")
-  H.fire(H1, "OnMouseDown", 1); H.mouse(640 + 400, 520); H.tick(1) -- far past the right edge
-  l, t, r, bt = rect(CONT .. "Block1"); H.expect.eq(r - l, 10, "min size 10"); H.expect.eq(r, 950, "right fixed")
-  H.fire(H1, "OnMouseUp", 1); H.expect.eq(b.w, 10)
-  H.mouse(945, 520); H.fire(H1, "OnMouseEnter"); H.expect.eq(H.cursor(), MOUSE_CURSOR_PAN, "10 px wide block: only the pan zone is left")
-  H.fire(H1, "OnMouseDown", 1); H.mouse(-5000, 520); H.tick(1)
+  H.expect.eq(l, 640, "left +40"); H.expect.eq(t, 440); H.expect.eq(r, 938, "right fixed"); H.expect.eq(bt, 600, "bottom fixed")
+  H.fire(Z("NW"), "OnMouseUp", 1); H.expect.eq(b.w, 298, "SV width"); H.expect.eq(b.h, 160, "SV height")
+  moveTo(nil, Z("W"), 618, 520); H.expect.eq(H.cursor(), MOUSE_CURSOR_RESIZE_EW, "west band cursor")
+  H.fire(Z("W"), "OnMouseDown", 1); H.mouse(1040, 520); H.tick(1) -- far past the right edge
+  l, t, r, bt = rect(CONT .. "Block1"); H.expect.eq(r - l, 10, "min size 10"); H.expect.eq(r, 938, "right fixed")
+  H.fire(Z("W"), "OnMouseUp", 1); H.expect.eq(b.w, 10)
+  moveTo(nil, Z("Pan"), 935, 520); H.expect.eq(H.cursor(), MOUSE_CURSOR_PAN, "10 px wide block: the move area is still pan")
+  H.fire(Z("Pan"), "OnMouseDown", 1); H.mouse(-5000, 520); H.tick(1)
   l, t, r, bt = rect(CONT .. "Block1"); H.expect.eq(r, 20, "20 px stay on screen"); H.expect.eq(l, 10)
-  H.fire(H1, "OnMouseUp", 1); H.expect.eq(b.hOff, 10, "SV: clamped position")
+  H.fire(Z("Pan"), "OnMouseUp", 1); H.expect.eq(b.hOff, 10, "SV: clamped position")
 end)
 
 H.test("delete button removes the block and replies; right button and a release outside do nothing; the pooled view comes back clean", function()
@@ -189,8 +234,8 @@ H.test("delete button removes the block and replies; right button and a release 
   H.expect.falsy(H.handlers(H1).OnUpdate, "no stale drag")
 end)
 
-H.test("scene gating reaches the handle: hidden with the container in every non-hud scene", function()
+H.test("scene gating reaches the handle and zones: hidden with the container in every non-hud scene", function()
   setup()
-  H.showScene("inventory"); H.expect.truthy(H.hidden(H1), "handle hidden in inventory")
+  H.showScene("inventory"); H.expect.truthy(H.hidden(H1), "handle hidden in inventory"); H.expect.truthy(H.hidden(Z("Pan")), "zones too")
   H.showScene("hud"); H.expect.falsy(H.hidden(H1), "back in hud")
 end)

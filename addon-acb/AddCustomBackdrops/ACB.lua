@@ -199,23 +199,19 @@ local function acquireView()
     bd:SetMouseEnabled(false)
     bd:SetAnchor(CENTER, c, CENTER, 0, 0)
     c.backdrop = bd
-    -- the hover handle: drawn above the colour surface (later sibling), mouse-enabled, alpha 0 (section 6)
+    -- the hover handle: drawn above the colour surface (later sibling); visual only (mouse off), its
+    -- edge texture IS the resize band (CFG.edge px, bright); the nine zone children take the mouse.
     local h = c:CreateControl("$(parent)Handle", CT_BACKDROP)
-    h:SetMouseEnabled(true)
+    h:SetMouseEnabled(false)
     h:SetAlpha(0)
     h:SetCenterColor(0.85, 0.9, 1, 0.08)
-    h:SetEdgeColor(0.85, 0.9, 1, 0.9)
-    h:SetEdgeTexture("EsoUI/Art/ChatWindow/chat_bg_edge.dds", 256, 256, 3)
+    h:SetEdgeColor(0.85, 0.9, 1, 0.55)
+    h:SetEdgeTexture("EsoUI/Art/ChatWindow/chat_bg_edge.dds", 256, 256, l.CFG.edge)
     local mg = l.CFG.margin
     h:SetAnchor(TOPLEFT, c, TOPLEFT, -mg, -mg)
     h:SetAnchor(BOTTOMRIGHT, c, BOTTOMRIGHT, mg, mg)
-    h:SetHandler("OnMouseEnter", l.onHandleEnter)
-    h:SetHandler("OnMouseExit", l.onHandleExit)
-    h:SetHandler("OnMouseMove", l.onHandleMove)
-    h:SetHandler("OnMouseDown", l.onHandleDown)
-    h:SetHandler("OnMouseUp", l.onHandleUp)
     c.handle = h
-    l.createButtons(h)
+    l.createZones(h)
   end
   c:SetHidden(false)
   return c
@@ -342,11 +338,11 @@ end
 -- during a drag is ignored. MEASURED (S5): parts covered by mouse-enabled native UI are not
 -- hittable, which is why the handle is larger than the block.
 l.CFG = {
-  margin = 12,      -- the handle extends this far beyond the block on every side
+  margin = 24,      -- the handle extends this far beyond the block on every side (owner: 12 resize + 12 move)
   fadeMs = 150,     -- hover fade in
   unfadeMs = 100,   -- hover fade out
-  edge = 6,         -- edge hit zone (px)
-  corner = 12,      -- corner hit zone (px)
+  edge = 12,        -- resize band along the edges (px)
+  corner = 24,      -- corner resize squares (px): the band's corner plus the move ring's corner
   minSize = 10,     -- design 2
   keepVisible = 20, -- at least this much of the block stays on screen while dragging
   button = 24,      -- tool button size
@@ -432,6 +428,13 @@ local function zoneFromMouse(handle, mx, my)
   return m.handle.zoneAt(mx - handle:GetLeft() / s, my - handle:GetTop() / s, w / s, h / s)
 end
 
+---Is the mouse (root UI px) inside the control's rect?
+---@type fun(c: any, mx: number, my: number): boolean
+local function mouseInRect(c, mx, my)
+  local s = GuiRoot:GetScale()
+  return mx >= c:GetLeft() / s and mx <= c:GetRight() / s and my >= c:GetTop() / s and my <= c:GetBottom() / s
+end
+
 ---Fade the handle in/out (two one-shot alpha timelines per handle, created on first use).
 ---@type fun(handle: any, show: boolean)
 local function showHandle(handle, show)
@@ -450,45 +453,50 @@ local function showHandle(handle, show)
   tl:PlayFromStart()
 end
 
+-- ESO has no per-move control event (esoui never uses OnMouseMove; DOCUMENTED by absence) and a
+-- control's OnMouseExit fires when the mouse moves onto one of its children. So the hover is purely
+-- event driven on NINE transparent, mouse-enabled zone controls under the handle: 4 corners, 4 edge
+-- bands, 1 move area. Enter sets the zone cursor and shows the handle; exit checks the mouse position
+-- right then - still inside the handle rect means the mouse moved to a sibling zone or a button (their
+-- enter follows), otherwise the hover ends. No per-frame code while hovering. OnUpdate exists only
+-- while a drag is held - the only way to track the mouse without move events (ADR's drag does the
+-- same). Native StartMoving is not an option: it moves the control that received the press (ADR
+-- lesson), which is a zone, not the block.
 ---@type fun(self: any)
-l.onHandleEnter = function(self)
-  local mx, my = GetUIMousePosition()
-  WINDOW_MANAGER:SetMouseCursor(m.handle.cursorFor(zoneFromMouse(self, mx, my)))
-  showHandle(self, true)
+l.onZoneEnter = function(self)
+  showHandle(self:GetParent(), true)
+  WINDOW_MANAGER:SetMouseCursor(m.handle.cursorFor(self.zone))
 end
 
 ---@type fun(self: any)
-l.onHandleMove = function(self)
+l.onZoneExit = function(self)
   if l.drag then return end
+  local h = self:GetParent()
   local mx, my = GetUIMousePosition()
-  WINDOW_MANAGER:SetMouseCursor(m.handle.cursorFor(zoneFromMouse(self, mx, my)))
-end
-
----@type fun(self: any)
-l.onHandleExit = function(self)
-  if l.drag then return end -- ADR: keep the handle while the button is held
+  if mouseInRect(h, mx, my) then return end -- onto a sibling zone or a button: its enter follows
   WINDOW_MANAGER:SetMouseCursor(MOUSE_CURSOR_DO_NOT_CARE)
-  showHandle(self, false)
+  showHandle(h, false)
 end
 
-l.drag = nil -- { view, zone, sx, sy, rect }
+l.drag = nil -- { view, handle, zone, sx, sy, rect }
 
 ---@type fun(self: any, button: number)
-l.onHandleDown = function(self, button)
+l.onZoneDown = function(self, button)
   if button ~= 1 or l.drag then return end
-  local view = self:GetParent()
+  local h = self:GetParent()
+  local view = h:GetParent()
   if not l.findBlock(view.blockId) then return end
   local mx, my = GetUIMousePosition()
-  l.drag = { view = view, zone = zoneFromMouse(self, mx, my), sx = mx, sy = my, rect = viewRect(view) }
-  self:SetHandler("OnUpdate", l.onHandleUpdate)
-  showHandle(self, true) -- makes sure the fade timelines exist
-  self.fadeIn:Stop()
-  self.fadeOut:Stop()
-  self:SetAlpha(1)
+  l.drag = { view = view, handle = h, zone = self.zone, sx = mx, sy = my, rect = viewRect(view) }
+  showHandle(h, true) -- makes sure the fade timelines exist
+  h.fadeIn:Stop()
+  h.fadeOut:Stop()
+  h:SetAlpha(1)
+  h:SetHandler("OnUpdate", l.onDragUpdate)
 end
 
 ---@type fun(self: any)
-l.onHandleUpdate = function(self)
+l.onDragUpdate = function(self)
   local d = l.drag
   if not d then
     self:SetHandler("OnUpdate", nil)
@@ -500,13 +508,15 @@ l.onHandleUpdate = function(self)
   applyRectToView(d.view, m.handle.clamp(r, rootW, rootH))
 end
 
----End the drag: the saved data changes HERE and only here (design 4: save on drag end).
+---End the drag: the saved data changes HERE and only here (design 4: save on drag end). One-off
+---mouse check afterwards: over a button -> arrow, over a zone -> its cursor, outside -> hover ends.
 ---@type fun()
 l.endDrag = function()
   local d = l.drag
   if not d then return end
   l.drag = nil
-  d.view.handle:SetHandler("OnUpdate", nil)
+  local h = d.handle
+  h:SetHandler("OnUpdate", nil)
   local r = viewRect(d.view)
   local rootW, rootH = rootSize()
   local b = l.findBlock(d.view.blockId)
@@ -514,7 +524,15 @@ l.endDrag = function()
     l.setRect(b, r.l, r.t, r.r, r.b, rootW, rootH) -- re-selects the nearest references
     l.applyBlock(b)
   end
-  WINDOW_MANAGER:SetMouseCursor(MOUSE_CURSOR_DO_NOT_CARE)
+  local mx, my = GetUIMousePosition()
+  if not mouseInRect(h, mx, my) then
+    WINDOW_MANAGER:SetMouseCursor(MOUSE_CURSOR_DO_NOT_CARE)
+    showHandle(h, false)
+  elseif l.mouseOverButtons(h, mx, my) then
+    WINDOW_MANAGER:SetMouseCursor(MOUSE_CURSOR_DO_NOT_CARE)
+  else
+    WINDOW_MANAGER:SetMouseCursor(m.handle.cursorFor(zoneFromMouse(h, mx, my)))
+  end
 end
 
 ---@type fun()
@@ -522,24 +540,75 @@ l.cancelDrag = function()
   if not l.drag then return end
   local d = l.drag
   l.drag = nil
-  d.view.handle:SetHandler("OnUpdate", nil)
+  d.handle:SetHandler("OnUpdate", nil)
   WINDOW_MANAGER:SetMouseCursor(MOUSE_CURSOR_DO_NOT_CARE)
 end
 
 ---@type fun(self: any, button: number)
-l.onHandleUp = function(self, button)
+l.onZoneUp = function(self, button)
   if button ~= 1 then return end
   l.endDrag()
 end
 
----Tool buttons along the handle's top edge, right-aligned: colour swatch, alpha swatch, delete.
+---@type fun(handle: any, mx: number, my: number): boolean
+l.mouseOverButtons = function(h, mx, my)
+  return mouseInRect(h.btnDelete, mx, my) or mouseInRect(h.btnAlpha, mx, my) or mouseInRect(h.btnColour, mx, my)
+end
+
+---Buttons own the default arrow; leaving a button is checked like leaving a zone (same parent).
+---@type fun(self: any)
+l.onButtonEnter = function(self)
+  WINDOW_MANAGER:SetMouseCursor(MOUSE_CURSOR_DO_NOT_CARE)
+end
+l.onButtonExit = l.onZoneExit
+
+-- Zone layout on the handle: each zone is a TOPLEFT..BOTTOMRIGHT fill pair; offsets name the sizes.
+local ZONE_RECTS = { -- { pointA, relPointA, offAx, offAy, pointB, relPointB, offBx, offBy }
+  NW = { TOPLEFT, TOPLEFT, 0, 0, BOTTOMRIGHT, TOPLEFT, "corner", "corner" },
+  N = { TOPLEFT, TOPLEFT, "corner", 0, BOTTOMRIGHT, TOPRIGHT, "-corner", "band" },
+  NE = { TOPLEFT, TOPRIGHT, "-corner", 0, BOTTOMRIGHT, TOPRIGHT, 0, "corner" },
+  E = { TOPLEFT, TOPRIGHT, "-band", "corner", BOTTOMRIGHT, BOTTOMRIGHT, 0, "-corner" },
+  SE = { TOPLEFT, BOTTOMRIGHT, "-corner", "-corner", BOTTOMRIGHT, BOTTOMRIGHT, 0, 0 },
+  S = { TOPLEFT, BOTTOMLEFT, "corner", "-band", BOTTOMRIGHT, BOTTOMRIGHT, "-corner", 0 },
+  SW = { TOPLEFT, BOTTOMLEFT, 0, "-corner", BOTTOMRIGHT, BOTTOMLEFT, "corner", 0 },
+  W = { TOPLEFT, TOPLEFT, 0, "corner", BOTTOMRIGHT, BOTTOMLEFT, "band", "-corner" },
+  Pan = { TOPLEFT, TOPLEFT, "band", "band", BOTTOMRIGHT, BOTTOMRIGHT, "-band", "-band" },
+}
+local function zoneOff(v)
+  local c = l.CFG
+  if v == "band" then return c.edge end
+  if v == "-band" then return -c.edge end
+  if v == "corner" then return c.corner end
+  if v == "-corner" then return -c.corner end
+  return v
+end
+
+---Nine transparent, mouse-enabled zone controls tiling the handle, then the tool buttons (created
+---last: hit before the zones they overlap). Called from acquireView.
 ---@type fun(handle: any)
-l.createButtons = function(handle)
+l.createZones = function(handle)
+  local zones = {}
+  for name, zr in pairs(ZONE_RECTS) do
+    local z = handle:CreateControl("$(parent)Zone" .. name, CT_BACKDROP)
+    z:SetAlpha(0) -- transparent but hittable (S5); hidden controls get no mouse events
+    z:SetMouseEnabled(true)
+    z:SetAnchor(zr[1], handle, zr[2], zoneOff(zr[3]), zoneOff(zr[4]))
+    z:SetAnchor(zr[5], handle, zr[6], zoneOff(zr[7]), zoneOff(zr[8]))
+    z.zone = name:lower()
+    z:SetHandler("OnMouseEnter", l.onZoneEnter)
+    z:SetHandler("OnMouseExit", l.onZoneExit)
+    z:SetHandler("OnMouseDown", l.onZoneDown)
+    z:SetHandler("OnMouseUp", l.onZoneUp)
+    zones[name] = z
+  end
+  handle.zones = zones
   local size, gap = l.CFG.button, l.CFG.buttonGap
   local function place(btn, i) -- i = 1 is the rightmost
     btn:SetDimensions(size, size)
     btn:SetAnchor(TOPRIGHT, handle, TOPRIGHT, -(gap + (i - 1) * (size + gap)), gap)
     btn:SetMouseEnabled(true)
+    btn:SetHandler("OnMouseEnter", l.onButtonEnter)
+    btn:SetHandler("OnMouseExit", l.onButtonExit)
   end
   local del = handle:CreateControl("$(parent)Delete", CT_BUTTON)
   del:SetNormalTexture("/esoui/art/buttons/closebutton_up.dds")
@@ -549,16 +618,16 @@ l.createButtons = function(handle)
   place(del, 1)
   local alpha = handle:CreateControl("$(parent)Alpha", CT_BACKDROP)
   alpha:SetCenterColor(0.6, 0.6, 0.6, 1)
-  alpha:SetEdgeColor(1, 1, 1, 0.7)
-  alpha:SetEdgeTexture("EsoUI/Art/ChatWindow/chat_bg_edge.dds", 256, 256, 1)
+  alpha:SetEdgeColor(1, 1, 1, 0.9)
+  alpha:SetEdgeTexture("EsoUI/Art/ChatWindow/chat_bg_edge.dds", 256, 256, 3)
   local alphaFill = alpha:CreateControl("$(parent)Fill", CT_BACKDROP)
   alphaFill:SetAnchor(TOPLEFT, alpha, TOPLEFT, 4, 4)
   alphaFill:SetAnchor(BOTTOMRIGHT, alpha, BOTTOMRIGHT, -4, -4)
   alpha.fill = alphaFill
   place(alpha, 2)
   local colour = handle:CreateControl("$(parent)Colour", CT_BACKDROP)
-  colour:SetEdgeColor(1, 1, 1, 0.7)
-  colour:SetEdgeTexture("EsoUI/Art/ChatWindow/chat_bg_edge.dds", 256, 256, 1)
+  colour:SetEdgeColor(1, 1, 1, 0.9)
+  colour:SetEdgeTexture("EsoUI/Art/ChatWindow/chat_bg_edge.dds", 256, 256, 3)
   place(colour, 3)
   handle.btnColour, handle.btnAlpha, handle.btnDelete = colour, alpha, del
 end

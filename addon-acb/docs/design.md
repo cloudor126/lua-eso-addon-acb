@@ -143,14 +143,17 @@ S5 首跑（owner）：`S5 armed` 有输出，enter/exit 全无——色块已�
 
 ### P3 设计（2026-12-06；暂定值按建议，owner 可改，全部集中在 `l.CFG` 一张表）
 
-- **衬底**：每个色块外壳的第一个子控件 `$(parent)Handle`，CT_BACKDROP，四边各外扩 HANDLE_MARGIN = 12 px，alpha 0
-  （不 hidden：隐藏控件收不到鼠标，ADR 实测），`SetMouseEnabled(true)`；色块本体永不取鼠标。显示时外观：边框 1 px 浅色
-  + 中心微亮（具体色值 P3 末批量观感）。显隐：OnMouseEnter 淡入 150 ms，OnMouseExit 淡出 100 ms（拖拽中忽略 exit，ADR 同）。
-- **命中区**（鼠标相对衬底矩形的局部坐标）：角 12×12 → `MOUSE_CURSOR_RESIZE_NESW/NWSE`；边 6 px → `_EW/_NS`；其余 → `_PAN`。
-  光标 `WINDOW_MANAGER:SetMouseCursor`，退出/松手复位 `MOUSE_CURSOR_DO_NOT_CARE`。
-- **拖拽**（ADR 骨架：不用原生 movable）：OnMouseDown 记起始鼠标 `GetUIMousePosition()` 与起始矩形；OnUpdate 按位移重算矩形——
-  pan = 整体平移，边/角 = 对边固定改尺寸，最小 10 px，至少 20 px 留在屏内；期间只改控件（临时 TOPLEFT 锚点 + 尺寸），
-  不动数据；OnMouseUp → `setRect`（重选参考点）+ `applyBlock`，SV 即时写入（设计 4：拖动结束保存）。
+- **衬底**：每个色块外壳的第二个子控件 `$(parent)Handle`，CT_BACKDROP，四边各外扩 24 px（owner：12 px 缩放带 + 12 px 平移环），
+  alpha 0（不 hidden）、**自身不取鼠标**；边贴图 `chat_bg_edge.dds` corner=12 就是那条亮带，中心微亮。色块本体永不取鼠标。
+  显隐：淡入 150 ms / 淡出 100 ms（拖拽中忽略 exit，ADR 同）。
+- **命中区（事件驱动，owner 要求不用 OnUpdate）**：衬底下面 9 个透明（alpha 0）可命中的子区 `$(parent)Zone{NW,N,NE,E,SE,S,SW,W,Pan}`，
+  精确铺满衬底：角 24×24，边带 12，其余平移。每个子区的 OnMouseEnter 设该区光标 + 显示；OnMouseExit 时用当时的
+  `GetUIMousePosition()` 判断是否已离开衬底矩形，没离开则不动（兄弟子区/按钮的 enter 随后到），离开才隐藏 + 复位光标。
+  按钮同理（enter 设默认箭头）。ESO 没有 OnMouseMove（esoui 零处使用）；控件的 OnMouseExit 在鼠标移到其子控件时也会触发。
+- **拖拽**（ADR 骨架：不用原生 movable——`StartMoving` 只移动收到按下的控件， defs 无 `StartMouseScaling`）：子区 OnMouseDown
+  记起始鼠标与矩形，**仅在按住期间**给衬底挂 OnUpdate 按位移重算——pan = 整体平移，边/角 = 对边固定改尺寸，最小 10 px，
+  至少 20 px 留在屏内；期间只改控件（临时 TOPLEFT 锚点 + 尺寸），不动数据；OnMouseUp → 撤 OnUpdate，`setRect`（重选参考点）
+  + `applyBlock`，SV 即时写入（设计 4）；然后一次性判断鼠标：在按钮上→箭头，在子区上→该区光标，在衬底外→隐藏。
 - **工具按钮**：衬底的子控件，上沿右侧一排 24×24：颜色 / 透明度 / 删除（最右）。图标 P4 一起定。
 - **P3 场景（模拟器）**：命中区判定表；平移后 setRect 与参考点重选；四边/四角各自固定对边 + 最小尺寸 + 屏内夹取；
   保存时机（拖动中 SV 不变、松手才变）；拖拽中 OnMouseExit 不隐藏。引擎事实（命中与原生 UI 的上下关系）已由 S5 关闭。
@@ -174,8 +177,9 @@ S5 首跑（owner）：`S5 armed` 有输出，enter/exit 全无——色块已�
   待复测：⑦ 出屏脚本后色块不可见且 `/acb list` 标"在屏幕外"；⓪ 冷启动（非 /reloadui）也能看到加载提示。
 - **P3 衬底**：靠近显示/离开隐藏、拖拽、窗口式边角缩放（含最小尺寸）、工具按钮布局；
   模拟器场景：命中区判定、拖拽后的锚点重选、缩放四方向各自固定对边、保存时机。
-  状态（2026-12-06）：逻辑项闭环（`scenarios/p3_handle.lua` 9 条，对上一版 9/9 失败，LuaLS 0）。暂定值已实现于 `l.CFG`。
-  待 owner 游戏内批量：① 悬停出现淡入的浅色边框、离开淡出；边/角/内部光标共 9 种，NW 角应为 NW-SE 箭头（方向不接反）；
+  状态（2026-12-06）：逻辑项闭环（`scenarios/p3_handle.lua` 10 条，LuaLS 0）。首批游戏内反馈（owner）已处理：缩放区太小 → 24/12/24；
+  光标进入平移区不更新、松手后指针错 → 改事件驱动子区 + 松手一次性重判；悬浮按钮时衬底消失、色板看不见 → exit 时按位置判断、色板加已验证边框。
+  待 owner 游戏内复测：① 缩放带/平移环各 12 px 且视觉可辨，九种光标随位置切换；② 从缩放区移入平移区光标变回移动，松手后指针仍对；
   ② 平移拖拽跟手，松手后 `/reloadui` 位置保留；③ 四边四角各拖一次，对边不动，最小 10 px；④ 整体往左拖，屏内至少留 20 px；
   ⑤ 聊天框盖住色块中部时只有露出的边可抓（S5）；⑥ 上沿右侧三个按钮：色板实时显色、删除可用、颜色/透明度暂无响应（P4）；
   ⑦ 拖拽中移出不停、松手在控件外仍提交；⑧ 边框粗细/颜色、中心微亮的观感一次给意见；⑨ 可选：UI 缩放非 100% 时拖拽仍 1:1。
