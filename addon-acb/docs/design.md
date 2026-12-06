@@ -15,8 +15,9 @@
    位置判定命中区（例如边缘 6 px、角 12 px），光标用 `MOUSE_CURSOR_RESIZE_EW / NS / NESW / NWSE`
    （常量存在，DOCUMENTED）。最小尺寸 10 px。
 3. **工具按钮。** 衬底显示时，编辑按钮以工具图标形式出现在衬底窗口右上角，最右为删除，其余
-   （颜色、透明度）顺序不限。点击弹出对应编辑控件，所见即所得实时生效：颜色用 LAM 颜色编辑器
-   （可选取颜色，也希望可输入色值 - 见 S3），透明度用 LAM slider。
+   （颜色、透明度）顺序不限。点击弹出对应编辑控件，所见即所得：颜色用 LAM 颜色编辑器 / `COLOR_PICKER:Show`，
+   **关闭取色器时生效**（确认应用、取消回滚；S3 实测拖动不回调，owner 决定不需要实时）；透明度用 LAM slider
+   （滑条是否即时回调待 P4 确认）。
 4. **保存。** 账号共享（`ACBSV`，`ZO_SavedVars:NewAccountWide`）。每个色块保存：宽高 + 水平/垂直
    各按离哪条边/角最近选参考点（LEFT/RIGHT/CENTER，TOP/BOTTOM/CENTER）+ 偏移，单位 UI 像素
    （随 UI 缩放，与原生窗口的锚定方式一致，改分辨率后与原生 UI 一起走）。拖动/缩放结束、编辑
@@ -84,6 +85,17 @@ XML 命名的，第 4 条的 `GuiRoot:GetChild(1)` 仍可用。
 实现时用场景片段：`SCENE_MANAGER:GetScene("hud"):AddFragment(ZO_SimpleSceneFragment:New(container))`
 （`zo_scenefragmenttemplates.lua`，DOCUMENTED），不用 RegisterForEvent。
 
+S2 结果（2026-12-06 09:27–09:30，owner 实测，MEASURED）：①"默认"（打字时）`cur=hudui hud=false hudui=true`；
+②地图 `cur=worldMap`；③背包 `cur=inventory`；④NPC 对话 `cur=interact`；⑤Esc `cur=gameMenuInGame`；②–⑤ 均 `hud=false hudui=false`。
+① 是聊天聚焦态：`SharedChatSystem` → `SCENE_MANAGER:OnChatInputStart()` → `SetInUIMode(true)` → `SetBaseScene("hudui")` +
+`ShowBaseScene()`（`ingamescenemanager.lua:66-71,148-150`，DOCUMENTED）——打字时场景就是 hudui。纯站立态待用延迟打印重测：
+```
+/script zo_callLater(function() d("cur="..SCENE_MANAGER:GetCurrentSceneName().." hud="..tostring(SCENE_MANAGER:IsShowing("hud")).." hudui="..tostring(SCENE_MANAGER:IsShowing("hudui"))) end,3000)
+```
+（期望 `cur=hud hud=true hudui=false`；同一条在 3 秒内按住 Alt 再测一次。）
+设计含义：色块必须在 **hud 和 hudui** 两场景都显示（否则每打一次字就闪一下），其余场景隐藏；"interact"（NPC 对话，
+HUD 仍在）是否显示待 owner 定。
+
 **S3 取色器能否输入色值**
 本地 esoui 源码（DOCUMENTED）：键盘版取色器有 Red/Green/Blue/Alpha 四个 `ZO_EditSpinner` 数值框
 （`zo_colorpicker_keyboard.xml:84-93`，无十六进制输入）；回调**只在 `Confirm()` 触发一次**，取消时用
@@ -94,6 +106,10 @@ XML 命名的，第 4 条的 `GuiRoot:GetChild(1)` 仍可用。
 ```
 若要有十六进制输入或拖动实时预览，自建小弹窗；LAM 的 `colorpicker` 控件就是调用
 `COLOR_PICKER:Show(cb, r, g, b, a)`（本地 LAM 源码 controls/colorpicker.lua:85-87，DOCUMENTED），同样只在确认时回调。
+
+S3 结果（09:30–09:33，owner 实测，MEASURED）：准模态（原话"非强制模态，但体验上足够优先"）；拖滑条不打印；确认打印
+`picked 0.50 0.47 0.45 0.80`；取消打印初始值 `picked 0.50 0.20 0.10 0.80`。与源码一致。**决定（owner）：颜色不需要实时，
+取色器关闭时所见即所得即可**——回调里应用并保存；取消回调（初始色）等于无操作。R/G/B/A 数值框能否键入：未报，待补。
 
 **S4 LAM 独立控件**：`LAMCreateControl[type](parent, widgetData)`（本地 LAM 源码 LibAddonMenu-2.0.lua:744/901，
 DOCUMENTED 存在）。弹窗里的颜色/透明度控件用它创建；widgetData 需要哪些字段（name/getFunc/setFunc/
@@ -106,6 +122,8 @@ updateValue...）读 LAM 源码确认，并在模拟器里跑通。
 期望：色块不可见；鼠标移到被聊天窗口盖住的区域**不**打印；移到露出的区域打印 enter/exit。若用 `$(parent)Backdrop`
 重建过，把 `_bd` 换成 `ACBProbeBackdrop`；若全程无打印，再加 `ACBProbe:SetMouseEnabled(true)`（单变量）。
 ADR 已实测 alpha 0 可命中；此处验证的是与原生 UI 的上下关系。清理：`/script ACBProbe:SetHidden(true)`。
+S5 首跑（owner）：`S5 armed` 有输出，enter/exit 全无——色块已被 S1 后的清理 `SetHidden(true)`，测量无效；重做：
+`/script ACBProbe:SetHidden(false)` 后移鼠标（handler 仍挂着）。
 
 ## 分期
 
