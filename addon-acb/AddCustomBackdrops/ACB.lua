@@ -646,11 +646,12 @@ l.createZones = function(handle)
   end
   strips("Band", 0, l.CFG.edge, 1) -- resize band, opaque
   strips("Ring", l.CFG.edge, l.CFG.edge, 0.35) -- move ring, semi-transparent, centre clear
-  local size, gap = l.CFG.button, l.CFG.buttonGap
-  -- Buttons hang from the block's top edge: their BOTTOM sits CFG.margin - 2 below the handle's top,
-  -- i.e. 2 px above the block (owner: no overlap with the block). Bottom-aligned, the art centres of
-  -- the 28 px X (art centred) and the 34 px gear (art 3 px low - measured) land on the same line.
-  local widths = { delete = size, clone = size, edit = 34 }
+  local gap = l.CFG.buttonGap
+  -- Buttons live INSIDE the 24 px band above the block (owner: nothing sticking out of the handle,
+  -- nothing over the block): bottoms CFG.margin - 1 below the handle's top (1 px above the block),
+  -- boxes small enough to fit. Box sizes differ because the icons' art fills different fractions of
+  -- their textures (measured at 28 px: X art 19/28 tall, gear 16/28; the plus is smaller still).
+  local widths = { delete = 20, clone = 22, edit = 22 }
   local rights = {} -- right offsets from the handle's right edge, delete rightmost
   local x = gap
   for _, name in ipairs({ "delete", "clone", "edit" }) do
@@ -659,7 +660,7 @@ l.createZones = function(handle)
   end
   local function place(btn, name)
     btn:SetDimensions(widths[name], widths[name])
-    btn:SetAnchor(BOTTOMRIGHT, handle, TOPRIGHT, rights[name], l.CFG.margin - 2)
+    btn:SetAnchor(BOTTOMRIGHT, handle, TOPRIGHT, rights[name], l.CFG.margin - 1)
     btn:SetMouseEnabled(true)
     btn:SetHandler("OnMouseEnter", l.onButtonEnter)
     btn:SetHandler("OnMouseExit", l.onButtonExit)
