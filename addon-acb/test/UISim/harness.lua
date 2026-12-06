@@ -70,6 +70,7 @@ function H.resize(w, h)
   H.tick(1)
 end
 function H.chat() return E.chat end
+function H.fireEvent(event, ...) E.fire(event, ...) end
 
 function H.tick(n)
   for _ = 1, (n or 1) do E.tick(100) end

@@ -305,6 +305,20 @@ local function describe(b)
     px(b.r * 255), px(b.g * 255), px(b.b * 255), px(b.a * 100))
 end
 
+local function helpRow(cmd, text)
+  printLine(string.format("  %-18s %s", cmd, text))
+end
+
+---The help block: /acb and /acb help. Command names stay untranslated, descriptions are i18n.
+---@type fun()
+local function printHelp()
+  printLine(string.format("ACB %s - Add Custom Backdrops", VERSION))
+  helpRow("/acb add", t("add a block at the screen centre"))
+  helpRow("/acb list", t("list all blocks"))
+  helpRow("/acb delete <n>", t("delete block #n (n as shown by /acb list)"))
+  helpRow("/acb help", t("show this help"))
+end
+
 ---@type fun(args: string)
 l.onSlash = function(args)
   args = (args or ""):gsub("^%s+", ""):gsub("%s+$", "")
@@ -314,7 +328,7 @@ l.onSlash = function(args)
     return
   end
   if cmd == "" or cmd == "help" then
-    printLine(l.USAGE)
+    printHelp()
   elseif cmd == "add" then
     local b = l.newBlock()
     l.blocks()[#l.blocks() + 1] = b
@@ -368,6 +382,16 @@ local function onLoaded(_, name)
   registerSceneGating()
   l.rebuild()
 end
+
+---One chat line when the player is activated, so users learn the command. PLAYER_ACTIVATED fires
+---again on every zone load: unregister after the first time.
+---@type fun()
+local function onPlayerActivated()
+  EVENT_MANAGER:UnregisterForEvent(NAME, EVENT_PLAYER_ACTIVATED)
+  printLine(string.format(t("%s loaded. Type /acb for help."), "ACB " .. VERSION))
+end
+
+EVENT_MANAGER:RegisterForEvent(NAME, EVENT_PLAYER_ACTIVATED, onPlayerActivated)
 
 EVENT_MANAGER:RegisterForEvent(NAME, EVENT_ADD_ON_LOADED, onLoaded)
 SLASH_COMMANDS["/acb"] = l.onSlash

@@ -160,3 +160,23 @@ H.test("persistence: blocks survive a reload with their geometry and colour", fu
   H.expect.eq(c[1], 1, "restored r"); H.expect.near(c[4], 0.5, 1e-9, "restored a")
   H.expect.falsy(H.hidden(CONT .. "Block1"), "restored view visible")
 end)
+
+H.test("startup line once; /acb and /acb help print the help block", function()
+  H.reset()
+  local chat = H.chat()
+  H.expect.eq(#chat, 1, "one chat line after load")
+  H.expect.truthy(chat[1]:find("ACB 1.0", 1, true) and chat[1]:find("/acb", 1, true), "startup line names the addon and the command: " .. chat[1])
+  H.fireEvent(EVENT_PLAYER_ACTIVATED) -- every zone load fires it again
+  H.tick(1)
+  H.expect.eq(#chat, 1, "startup line is not repeated")
+  H.slash("/acb", "")
+  H.expect.eq(#chat, 6, "help block is 5 lines")
+  H.expect.truthy(chat[2]:find("ACB 1.0 - Add Custom Backdrops", 1, true), "header: " .. chat[2])
+  for i, cmd in ipairs({ "/acb add", "/acb list", "/acb delete <n>", "/acb help" }) do
+    H.expect.truthy(chat[2 + i]:find(cmd, 1, true), "row " .. cmd .. ": " .. chat[2 + i])
+  end
+  H.slash("/acb", "help")
+  H.expect.eq(#chat, 11, "help again on /acb help")
+  H.slash("/acb", "bogus")
+  H.expect.truthy(chat[12]:find("Unknown command: bogus", 1, true), "unknown command still shows the usage")
+end)
