@@ -36,7 +36,7 @@ H.test("editor: gear and double-click open it; title, swatch, hex, slider, value
   H.expect.falsy(H.has("ACBEditBoxAlphaValue"), "no read-only percentage label (owner: the box shows it live)")
   H.expect.eq(H.ctrl("ACBEditBoxAlphaValueBGAlphaValueBox"):GetText(), "80")
   H.expect.eq(slider.orientation, ORIENTATION_HORIZONTAL, "the slider is horizontal (owner)")
-  H.expect.truthy(H.ctrl("ACBEditBoxHint"):GetText():find("Drag the window", 1, true), "a hint line")
+  H.expect.truthy(H.ctrl("ACBEditBoxHint"):GetText():find("Drag to move", 1, true), "a hint line")
   -- hints never run past the window (owner: the first layout overflowed on the right)
   local wl, wt, wr, wb = H.rect("ACBEdit")
   for _, h in ipairs({ "ACBEditBoxHint", "ACBEditBoxWheelHint", "ACBEditBoxAlphaHint" }) do
@@ -52,7 +52,18 @@ H.test("editor: gear and double-click open it; title, swatch, hex, slider, value
   local _, rgbTop = H.rect("ACBEditBoxRBoxBGRBox")
   H.expect.truthy(wheelHintBottom <= rgbTop, "wheel hint ends above the RGB boxes (owner: overlapped)")
   local _, topHintBottom = H.rect("ACBEditBoxHint"); local _, wheelTop = H.rect("ACBEditBoxWheel")
-  H.expect.truthy(topHintBottom <= wheelTop, "the top hint (two lines in English) ends above the wheel")
+  H.expect.truthy(topHintBottom + 8 <= wheelTop, "the top hint ends with a gap above the wheel (owner: spacing)")
+  -- the window height follows the laid-out content: the last hint's bottom + the 16 px inset
+  local _, lastTop, _, lastBottom = H.rect("ACBEditBoxAlphaHint")
+  H.expect.near(wb, lastBottom + 16, 1e-9, "window height = content bottom + inset")
+  local _, rgbBottom = H.rect("ACBEditBoxRGBLabel")
+  H.expect.truthy(H.rect("ACBEditBoxAlphaLabel") - 16 >= rgbBottom, "a section gap between the RGB and opacity rows")
+  -- tooltips carry the long texts (short text in the window)
+  H.fire("ACBEditBoxColorLabel", "OnMouseEnter")
+  H.expect.truthy(H.tooltip():find("vertical bar for brightness", 1, true), "Color label tooltip")
+  H.expect.eq(H.tooltipOwner(), H.ctrl("ACBEditBoxColorLabel"), "owned by the label")
+  H.fire("ACBEditBoxColorLabel", "OnMouseExit")
+  H.expect.falsy(H.tooltip(), "tooltip cleared on exit")
   H.expect.eq(H.ctrl("ACBEditBoxColorLabel"):GetText(), "Color"); H.expect.eq(H.ctrl("ACBEditBoxAlphaLabel"):GetText(), "Opacity")
   -- clicks inside never close it (the old catcher closed on any release that reached it)
   H.mouse(800, 500)
@@ -91,11 +102,12 @@ H.test("editor: gear and double-click open it; title, swatch, hex, slider, value
 end)
 
 H.test("placement: above the block's top-right; below when there is no room above; kept 8 px inside the screen edges", function()
-  setup(600, 500, 900, 700) -- low enough for the 392 px window to fit above
+  setup(600, 500, 900, 700) -- low enough for the window to fit above
   H.fire(H1 .. "Edit", "OnMouseUp", 1, true)
   local l, t, r, btm = H.rect("ACBEditBox")
+  local h = btm - t
   H.expect.eq(r, 900, "right-aligned to the block's right"); H.expect.eq(btm, 500 - 24 - 4, "bottom 4 px above the handle")
-  H.expect.eq(l, 480, "420 wide"); H.expect.eq(t, 500 - 24 - 4 - 392)
+  H.expect.eq(l, 480, "420 wide"); H.expect.eq(t, 500 - 24 - 4 - h)
   setup(600, 20, 900, 220)
   H.fire(H1 .. "Edit", "OnMouseUp", 1, true)
   l, t = H.rect("ACBEditBox"); H.expect.eq(t, 220 + 24 + 4, "no room above: below the handle")

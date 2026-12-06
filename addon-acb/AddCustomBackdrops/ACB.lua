@@ -812,8 +812,10 @@ m.editorTarget = function() return l.editorTarget end -- section 7 opens the win
 -- (Tooltips/UI-Border.dds edge + UI-TooltipCenter.dds centre), title ZoFontWinH2 centred over a
 -- horizontalDivider.dds, labels ZoFontWinH4 in INTERFACE_TEXT_COLOR_SELECTED.
 local EDIT = "ACBEdit"
-local EDIT_W, EDIT_H = 420, 392
+local EDIT_W = 420
+local EDIT_H = 400 -- set by buildEditor from the laid-out content (hints wrap: measured, never guessed)
 local WHEEL = 128
+local GAP, SECTION, INSET = 8, 16, 30 -- after a row / after a section / left+right inset
 
 local function hexOf(b)
   local function px(v) return math.floor(v * 255 + 0.5) end
@@ -825,7 +827,6 @@ local function pctOf(a) return math.floor(a * 100 + 0.5) end
 local function buildEditor()
   local r, g, b, a = GetInterfaceColor(INTERFACE_COLOR_TYPE_TEXT_COLORS, INTERFACE_TEXT_COLOR_SELECTED)
   local root = WINDOW_MANAGER:CreateTopLevelWindow(EDIT)
-  root:SetDimensions(EDIT_W, EDIT_H)
   root:SetDrawLayer(DL_CONTROLS) -- above the HUD and the chat
   root:SetDrawTier(DT_HIGH)
   root:SetDrawLevel(0)
@@ -839,7 +840,12 @@ local function buildEditor()
   box:SetHandler("OnMouseExit", function() l.editorHoverCheck() end)
   box:SetHandler("OnMouseDown", function(_, button) if button == 1 then l.editorDragStart() end end)
   box:SetHandler("OnMouseUp", function(_, button) if button == 1 then l.editorDragStop() end end)
-  local function label(name, x, y, w, font, text)
+
+  -- Cursor layout: everything is placed at the current y; wrapping labels advance it by their
+  -- MEASURED text height (ZOS dialogs, LAM descriptions), so a translation that wraps differently
+  -- only makes the window taller, never overlaps. Short texts in the window, details in tooltips.
+  local y = 0
+  local function label(name, x, w, font, text)
     local c = box:CreateControl("$(parent)" .. name, CT_LABEL)
     c:SetFont(font or "ZoFontWinH4")
     c:SetColor(r, g, b, a)
@@ -848,14 +854,23 @@ local function buildEditor()
     if text then c:SetText(text) end
     return c
   end
-  local function hint(name, x, y, w, text) -- small, dim; width only, so the label wraps and grows
-    local c = label(name, x, y, w, "ZoFontGame", text) -- LAM's description recipe: SetWidth, no height
+  local function tip(c, text) -- the handle buttons' tooltip idiom, on a label
+    c:SetMouseEnabled(true)
+    c:SetHandler("OnMouseEnter", function(self)
+      InitializeTooltip(InformationTooltip, self, TOPRIGHT, -10, 0, TOPLEFT)
+      SetTooltipText(InformationTooltip, text)
+    end)
+    c:SetHandler("OnMouseExit", function() ClearTooltip(InformationTooltip) end)
+  end
+  local function hint(name, x, w, text) -- small, dim; width only, so the label wraps and grows
+    local c = label(name, x, w, "ZoFontGame", text) -- LAM's description recipe: SetWidth, no height
     c:ClearDimensions()
     c:SetWidth(w)
     c:SetColor(0.7, 0.7, 0.7, 1)
+    y = y + c:GetTextHeight()
     return c
   end
-  local function texture(name, tex, x, y, w, h)
+  local function texture(name, tex, x, w, h)
     local t = box:CreateControl("$(parent)" .. name, CT_TEXTURE)
     if tex then t:SetTexture(tex) end
     t:SetDimensions(w, h)
@@ -863,44 +878,58 @@ local function buildEditor()
     t:SetMouseEnabled(false)
     return t
   end
-  local function sliderFrame(name, x, y, w, h) -- the picker's slider frame art
-    local f = texture(name, "EsoUI/Art/Miscellaneous/colorPicker_sliderFrame.dds", x, y, w, h)
+  local function sliderFrame(name, x, w, h) -- the picker's slider frame art
+    local f = texture(name, "EsoUI/Art/Miscellaneous/colorPicker_sliderFrame.dds", x, w, h)
     f:SetTextureCoords(0, 0.6875, 0, 1)
     return f
   end
-  local title = label("Title", 30, 15, EDIT_W - 60, "ZoFontWinH2") -- ZO_DialogTitle: centred, 15 px down
+
+  -- title + divider
+  y = 15
+  local title = label("Title", INSET, EDIT_W - 2 * INSET, "ZoFontWinH2") -- ZO_DialogTitle: centred, 15 px down
   title:SetHorizontalAlignment(TEXT_ALIGN_CENTER)
-  local divider = texture("Divider", "EsoUI/Art/Miscellaneous/horizontalDivider.dds", 30, 52, EDIT_W - 60, 8)
-  hint("Hint", 30, 62, EDIT_W - 60, t("Drag the window to move it; it hides when the mouse leaves"))
-  -- colour row: the wheel + the value slider (the picker's layout, 2x), live preview, hex
-  label("ColorLabel", 30, 110, 60, nil, t("Color"))
+  tip(title, t("Drag the window by any blank area. It hides when the mouse leaves, but stays while you hold a slider or type in a box."))
+  y = 52
+  texture("Divider", "EsoUI/Art/Miscellaneous/horizontalDivider.dds", INSET, EDIT_W - 2 * INSET, 8)
+  y = y + 8 + GAP
+  hint("Hint", INSET, EDIT_W - 2 * INSET, t("Drag to move, hides when the mouse leaves"))
+  y = y + SECTION
+
+  -- color row: the wheel + the value slider (the picker's layout, 2x), live preview, hex
+  local colorLabel = label("ColorLabel", INSET, 60, nil, t("Color"))
+  tip(colorLabel, t("Drag the wheel to pick the color and the vertical bar for brightness. The box on the right previews the block; the text under it is the hex code."))
   local wheel = box:CreateControl("$(parent)Wheel", CT_COLORSELECT)
   wheel:SetDimensions(WHEEL, WHEEL)
-  wheel:SetAnchor(TOPLEFT, box, TOPLEFT, 100, 104)
+  wheel:SetAnchor(TOPLEFT, box, TOPLEFT, 100, y)
   wheel:SetMouseEnabled(true)
   local pip = wheel:CreateControl("$(parent)Pip", CT_TEXTURE)
   pip:SetTexture("EsoUI/Art/Miscellaneous/colorPicker_pip.dds")
   wheel:SetColorWheelThumbTextureControl(pip)
-  local valueGrad = texture("ValueGradient", nil, 248, 104, 22, WHEEL) -- ZOS: black -> full-valued hue
-  local valueFrame = sliderFrame("ValueFrame", 248, 104, 22, WHEEL + 6)
-  valueFrame:SetAnchor(TOPLEFT, box, TOPLEFT, 248, 101)
+  local valueGrad = texture("ValueGradient", nil, 248, 22, WHEEL) -- ZOS: black -> full-valued hue
+  local valueFrame = sliderFrame("ValueFrame", 248, 22, WHEEL + 6)
+  valueFrame:SetAnchor(TOPLEFT, box, TOPLEFT, 248, y - 3)
   local value = box:CreateControl("$(parent)ValueSlider", CT_SLIDER) -- vertical by default
   value:SetDimensions(22, WHEEL)
-  value:SetAnchor(TOPLEFT, box, TOPLEFT, 248, 104)
+  value:SetAnchor(TOPLEFT, box, TOPLEFT, 248, y)
   value:SetThumbTexture("EsoUI/Art/Miscellaneous/colorPicker_slider_vertical.dds", nil, nil, 16, 32)
   value:SetMinMax(0, 1)
   value:SetValueStep(1 / 255)
   value:SetMouseEnabled(true)
   local preview = box:CreateControl("$(parent)Preview", CT_BACKDROP)
   preview:SetDimensions(58, 56)
-  preview:SetAnchor(TOPLEFT, box, TOPLEFT, 300, 104)
+  preview:SetAnchor(TOPLEFT, box, TOPLEFT, 300, y)
   preview:SetEdgeColor(0, 0, 0, 0)
-  texture("PreviewFrame", "EsoUI/Art/Miscellaneous/colorPicker_swatchFrame.dds", 0, 0, 64, 64):SetAnchor(CENTER, preview, CENTER, 0, 0)
-  local hex = label("Hex", 296, 172, 120)
-  hint("WheelHint", 100, 236, 200, t("Drag the wheel to pick, the vertical bar for brightness"))
+  texture("PreviewFrame", "EsoUI/Art/Miscellaneous/colorPicker_swatchFrame.dds", 0, 64, 64):SetAnchor(CENTER, preview, CENTER, 0, 0)
+  local hex = label("Hex", 296, 120)
+  hex:SetAnchor(TOPLEFT, box, TOPLEFT, 296, y + 68)
+  y = y + WHEEL + GAP
+  hint("WheelHint", 100, 260, t("Wheel: color, bar: brightness"))
+  y = y + SECTION
+
   -- RGB numeric boxes (owner: type the values), 0-255 each, Enter (or leaving the box) applies
-  label("RGBLabel", 30, 284, 60, nil, "RGB")
-  local function numberBox(name, x, y, apply)
+  local rgbLabel = label("RGBLabel", INSET, 60, nil, "RGB")
+  tip(rgbLabel, t("Type 0-255 in each box and press Enter (or click elsewhere) to apply."))
+  local function numberBox(name, x, apply)
     local bg = WINDOW_MANAGER:CreateControlFromVirtual("$(parent)" .. name .. "BG", box, "ZO_EditBackdrop")
     bg:SetDimensions(44, 24)
     bg:SetAnchor(TOPLEFT, box, TOPLEFT, x, y - 3)
@@ -925,18 +954,21 @@ local function buildEditor()
       if l.editor then local blk = l.findBlock(l.editor.blockId); if blk then l.refreshEditor(blk, true) end end
     end
   end
-  local rBox = numberBox("RBox", 100, 284, rgbApply(1))
-  local gBox = numberBox("GBox", 152, 284, rgbApply(2))
-  local bBox = numberBox("BBox", 204, 284, rgbApply(3))
+  local rBox = numberBox("RBox", 100, rgbApply(1))
+  local gBox = numberBox("GBox", 152, rgbApply(2))
+  local bBox = numberBox("BBox", 204, rgbApply(3))
+  y = y + 24 + SECTION
+
   -- opacity row: the picker's horizontal slider (gradient + frame + rotated pip), numeric box
-  label("AlphaLabel", 30, 318, 80, nil, t("Opacity"))
-  local alphaGrad = texture("AlphaGradient", nil, 124, 316, 200, 22) -- ZOS: color at 0 -> .85 alpha
-  local alphaFrame = sliderFrame("AlphaFrame", 124, 316, 206, 28)
-  alphaFrame:SetAnchor(TOPLEFT, box, TOPLEFT, 121, 313)
+  local alphaLabel = label("AlphaLabel", INSET, 80, nil, t("Opacity"))
+  tip(alphaLabel, t("Drag the slider or type 0-100 and press Enter. 100 = fully opaque."))
+  local alphaGrad = texture("AlphaGradient", nil, 124, 200, 22) -- ZOS: color at 0 -> .85 alpha
+  local alphaFrame = sliderFrame("AlphaFrame", 124, 206, 28)
+  alphaFrame:SetAnchor(TOPLEFT, box, TOPLEFT, 121, y - 3)
   local slider = box:CreateControl("$(parent)AlphaSlider", CT_SLIDER)
   slider:SetOrientation(ORIENTATION_HORIZONTAL) -- a CT_SLIDER defaults to vertical
   slider:SetDimensions(200, 22)
-  slider:SetAnchor(TOPLEFT, box, TOPLEFT, 124, 316)
+  slider:SetAnchor(TOPLEFT, box, TOPLEFT, 124, y)
   slider:SetThumbTexture("EsoUI/Art/Miscellaneous/colorPicker_slider_vertical.dds", nil, nil, 32, 16)
   slider:GetThumbTextureControl():SetTextureRotation(ZO_HALF_PI) -- the picker's pip is vertical art
   slider:SetMinMax(0, 100)
@@ -962,7 +994,7 @@ local function buildEditor()
   -- single value display: it follows the slider live and takes typed values (owner: no extra label).
   local valueBg = WINDOW_MANAGER:CreateControlFromVirtual("$(parent)AlphaValueBG", box, "ZO_EditBackdrop")
   valueBg:SetDimensions(64, 24)
-  valueBg:SetAnchor(TOPLEFT, box, TOPLEFT, 340, 315)
+  valueBg:SetAnchor(TOPLEFT, box, TOPLEFT, 340, y - 1)
   local edit = WINDOW_MANAGER:CreateControlFromVirtual("$(parent)AlphaValueBox", valueBg, "ZO_DefaultEditForBackdrop")
   edit:SetMaxInputChars(3)
   edit:SetHandler("OnFocusGained", function() l.editorHold(1); if l.editor then l.editor.editFocused = true end end)
@@ -974,7 +1006,11 @@ local function buildEditor()
     l.setAlphaFromText(self:GetText())
     self:LoseFocus()
   end)
-  hint("AlphaHint", 124, 348, 266, t("Drag the slider, or type 0-100 + Enter"))
+  y = y + 28 + GAP
+  hint("AlphaHint", 124, 266, t("Slider, or type 0-100 + Enter"))
+  y = y + 16 -- bottom inset
+  EDIT_H = y
+  root:SetDimensions(EDIT_W, EDIT_H)
 
   ---@class acb.editorDrag
   ---@field sx number
@@ -992,16 +1028,15 @@ local function buildEditor()
   ---@field hex any
   ---@field slider any
   ---@field edit any
+  ---@field rBox any
+  ---@field gBox any
+  ---@field bBox any
   ---@field hold number
   ---@field blockId number?
   ---@field drag acb.editorDrag?
   ---@field editFocused boolean
   ---@field syncing boolean
   ---@type acb.editor
-  ---@class acb.editor
-  ---@field rBox any
-  ---@field gBox any
-  ---@field bBox any
   local editor = { root = root, box = box, title = title, wheel = wheel, value = value, preview = preview,
     hex = hex, slider = slider, edit = edit, rBox = rBox, gBox = gBox, bBox = bBox, hold = 0, blockId = nil,
     drag = nil, editFocused = false, syncing = false, valueGrad = valueGrad, alphaGrad = alphaGrad }

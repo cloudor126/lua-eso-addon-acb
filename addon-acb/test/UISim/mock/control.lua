@@ -192,6 +192,7 @@ function Control:GetDimensions()
 end
 function Control:GetWidth() local w = self:GetDimensions(); return w end
 function Control:GetHeight() local _, h = self:GetDimensions(); return h end
+function Control:GetTextHeight() return self:GetHeight() end -- a width-only label: its wrapped height
 function Control:GetLeft() return self:resolveRect().l end
 function Control:GetTop() return self:resolveRect().t end
 function Control:GetRight() return self:resolveRect().r end
