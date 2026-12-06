@@ -345,7 +345,7 @@ l.CFG = {
   keepVisible = 20, -- at least this much of the block stays on screen while dragging
   button = 28,      -- tool button size (owner picked the icons at this size)
   buttonGap = 4,    -- between buttons and the handle's top-right corner
-  cloneOffset = 50, -- a clone lands this far right and down from its source (owner)
+  cloneOffset = 100, -- a clone lands this far right and down from its source (owner)
 }
 
 local ZONE_CURSOR = {
@@ -564,7 +564,7 @@ l.onButtonEnter = function(self)
   if self.tip == "delete" then
     text = string.format(t("Delete block #%d"), id)
   elseif self.tip == "clone" then
-    text = t("Clone this block: same colour and size, 50 px to its lower right")
+    text = t("Clone this block: same colour and size, 100 px to its lower right")
   else
     text = t("Edit colour and opacity")
   end

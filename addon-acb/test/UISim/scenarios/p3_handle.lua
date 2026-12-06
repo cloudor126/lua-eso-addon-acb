@@ -143,7 +143,7 @@ H.test("tool buttons: gear (34) / plus (28) / X (28) along the handle's top edge
   H.fire(CONT .. "Block2HandleZonePan", "OnMouseDoubleClick", MOUSE_BUTTON_INDEX_LEFT); H.expect.eq(ACB.editorTarget(), 2, "... for the block actually under the mouse")
 end)
 
-H.test("clone button: same colour and size, 50 px right and down (overlap allowed), clamped near the screen edge, saved and listed", function()
+H.test("clone button: same colour and size, 100 px right and down (overlap allowed), clamped near the screen edge, saved and listed", function()
   local b = setup()
   b.r, b.g, b.b, b.a = 1, 0.5, 0.25, 0.4; ACB.applyBlock(b)
   H.fire(H1 .. "Clone", "OnMouseUp", 2, true); H.expect.eq(#H.sv().blocks, 1, "right button ignored")
@@ -155,7 +155,7 @@ H.test("clone button: same colour and size, 50 px right and down (overlap allowe
   H.expect.eq(c.w, 300, "same width"); H.expect.eq(c.h, 200, "same height")
   H.expect.eq(c.r, 1, "same colour"); H.expect.eq(c.g, 0.5); H.expect.eq(c.b, 0.25); H.expect.eq(c.a, 0.4, "same alpha")
   local l, t, r, bt = rect(CONT .. "Block2")
-  H.expect.eq(l, 650, "50 px right"); H.expect.eq(t, 450, "50 px down"); H.expect.eq(r, 950); H.expect.eq(bt, 650)
+  H.expect.eq(l, 700, "100 px right"); H.expect.eq(t, 500, "100 px down"); H.expect.eq(r, 1000); H.expect.eq(bt, 700)
   H.expect.falsy(H.hidden(CONT .. "Block2"), "clone shown")
   H.expect.truthy(H.chat()[#H.chat()]:find("Block #1 cloned as #2", 1, true), "reply")
   -- clicking again: the first target is taken by #2, so the next clone cascades one step further
@@ -163,25 +163,25 @@ H.test("clone button: same colour and size, 50 px right and down (overlap allowe
   H.expect.eq(#H.sv().blocks, 4, "three clones from block 1")
   local function pos(i) local l, t = rect(CONT .. "Block" .. i); return l, t end
   local l2, t2 = pos(2); local l3, t3 = pos(3); local l4, t4 = pos(4)
-  H.expect.eq(l2, 650, "#2 one step"); H.expect.eq(t2, 450)
-  H.expect.eq(l3, 700, "#2 occupies the first target: #3 two steps"); H.expect.eq(t3, 500)
-  H.expect.eq(l4, 750, "#3 occupies the second: #4 three steps"); H.expect.eq(t4, 550)
+  H.expect.eq(l2, 700, "#2 one step"); H.expect.eq(t2, 500)
+  H.expect.eq(l3, 800, "#2 occupies the first target: #3 two steps"); H.expect.eq(t3, 600)
+  H.expect.eq(l4, 900, "#3 occupies the second: #4 three steps"); H.expect.eq(t4, 700)
   -- cloning #2 (at one step) skips the occupied second step too
   H.fire(CONT .. "Block2HandleClone", "OnMouseUp", 1, true)
-  local l5, t5 = pos(5); H.expect.eq(l5, 800, "from #2: its first target (700,500) is #3's, so (750,550) is #4's -> (800,600)"); H.expect.eq(t5, 600)
+  local l5, t5 = pos(5); H.expect.eq(l5, 1000, "from #2: (800,600) is #3's, (900,700) is #4's -> (1000,800)"); H.expect.eq(t5, 800)
   H.expect.eq(#H.sv().blocks, 5, "five blocks: a diagonal row")
   -- near the edge: a clone that would not fit entirely on screen is NOT made (owner: no piling at the edge)
   local c5 = H.sv().blocks[5]
   ACB.layout.setRect(c5, 1860, 1000, 2160, 1200, W, Hh); ACB.applyBlock(c5)
   H.fire(CONT .. "Block5HandleClone", "OnMouseUp", 1, true)
-  H.expect.eq(#H.sv().blocks, 5, "no clone: (1910,1050)-(2210,1250) is off-screen")
+  H.expect.eq(#H.sv().blocks, 5, "no clone: (1960,1100)-(2260,1300) is off-screen")
   H.expect.falsy(H.ctrl(CONT .. "Block6"), "no view created")
   H.expect.truthy(H.chat()[#H.chat()]:find("No room to clone block #5", 1, true), "reply explains why")
   -- but a block whose clone fits is cloned normally
-  ACB.layout.setRect(c5, 1500, 800, 1800, 1000, W, Hh); ACB.applyBlock(c5)
+  ACB.layout.setRect(c5, 1400, 700, 1700, 900, W, Hh); ACB.applyBlock(c5)
   H.fire(CONT .. "Block5HandleClone", "OnMouseUp", 1, true)
   H.expect.eq(#H.sv().blocks, 6, "fits entirely: cloned")
-  local l6, t6 = pos(6); H.expect.eq(l6, 1550); H.expect.eq(t6, 850)
+  local l6, t6 = pos(6); H.expect.eq(l6, 1500); H.expect.eq(t6, 800)
 end)
 
 H.test("hit-zone math (zoneAt/cursorFor stay available for the one-off checks after a drag)", function()
