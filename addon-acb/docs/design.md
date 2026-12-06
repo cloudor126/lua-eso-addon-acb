@@ -38,7 +38,7 @@ LAM 面板 "Add Custom Backdrops"：色块列表（颜色 / 透明度 / 删除�
 树序（depth-first + 创建顺序）；原生窗口的背景纹理也在 DL_BACKGROUND(0)。我们的容器若在 GuiRoot
 子序里靠后，同层同级时按树序盖在原生背景/边框之上。
 
-候选方案（S1 验证）：`GuiRoot:InsertChildBefore(container, GuiRoot:GetChild(1))` 把容器插成
+方案（S1 已通过，MEASURED 2026-12-06）：`GuiRoot:InsertChildBefore(container, GuiRoot:GetChild(1))` 把容器插成
 GuiRoot 的第一个子节点，再设 DL_BACKGROUND / tier 0 / level 0。`Control:InsertChildBefore`
 在 ADR 已在游戏内使用（`Layout.lua` 把衬底插到 `KeybindBG` 之前）。
 
@@ -67,7 +67,11 @@ S1 进展（2026-12-06，owner 实测）：第 1 条后出现白色方块（MEAS
 取不到（机制未查，不再追；ADR 用 `parent:CreateControl(nil,…)` 建的控件游戏内可见，但 ADR 从不按索引找它们）。
 规则：需要查找的子控件一律命名，或直接保留 Lua 引用、不按索引找。命名用 `$(parent)Backdrop` 惯例（owner 指出，
 ZOS 同法）；裸名 `_bd` 实测即全局（`d(_bd)` 有输出，MEASURED），属全局泄漏，插件里不用。GuiRoot 的原生子控件都是
-XML 命名的，第 4 条的 `GuiRoot:GetChild(1)` 仍可用。第 4 条待跑。
+XML 命名的，第 4 条的 `GuiRoot:GetChild(1)` 仍可用。
+第 4 条（09:21，owner 实测）：打印 `first=ACBProbe  second=ZO_ItemPreview_KeyboardTopLevel`；原话"本来被色块遮挡的
+控件都显示出来了，色块成立它们的背景，这非常符合预期"。**S1 通过**：GuiRoot 首子 + DL_BACKGROUND/DT_LOW/level 0 →
+绘制在原生 HUD 之下（MEASURED）。原第一子是 ZOS 的 `ZO_ItemPreview_KeyboardTopLevel`。P2 注意：容器初始化时插入一次，
+不按帧重排；游戏内验证地图开/关后 `GuiRoot:GetChild(1)` 仍是容器。
 
 **S2 场景机制**（同一条，五种状态各跑一次）
 ```
@@ -95,9 +99,13 @@ XML 命名的，第 4 条的 `GuiRoot:GetChild(1)` 仍可用。第 4 条待跑�
 DOCUMENTED 存在）。弹窗里的颜色/透明度控件用它创建；widgetData 需要哪些字段（name/getFunc/setFunc/
 updateValue...）读 LAM 源码确认，并在模拟器里跑通。
 
-**S5 衬底命中**：S1 通过后，把红块换成 alpha 0 + `SetMouseEnabled(true)` + `OnMouseEnter` 打印，
-鼠标移到被聊天窗口盖住的区域与露出的边缘，确认"只有露出处触发"。ADR 已实测 alpha 0 可命中；
-此处验证的是与原生 UI 的上下关系。
+**S5 衬底命中**（复用 ACBProbe；用 ADR 实测过的 `SetAlpha(0)`，不用 alpha 0 颜色）
+```
+/script _bd:SetAlpha(0) _bd:SetMouseEnabled(true) _bd:SetHandler("OnMouseEnter",function() d("enter") end) _bd:SetHandler("OnMouseExit",function() d("exit") end) d("S5 armed")
+```
+期望：色块不可见；鼠标移到被聊天窗口盖住的区域**不**打印；移到露出的区域打印 enter/exit。若用 `$(parent)Backdrop`
+重建过，把 `_bd` 换成 `ACBProbeBackdrop`；若全程无打印，再加 `ACBProbe:SetMouseEnabled(true)`（单变量）。
+ADR 已实测 alpha 0 可命中；此处验证的是与原生 UI 的上下关系。清理：`/script ACBProbe:SetHidden(true)`。
 
 ## 分期
 
