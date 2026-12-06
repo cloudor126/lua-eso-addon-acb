@@ -80,8 +80,8 @@ local function newTimeline(virtualName)
   return setmetatable({ anims = {}, handlers = {}, virtualName = virtualName, playing = false, progress = 0,
     firedHalf = false }, Timeline)
 end
-function Timeline:InsertAnimation(animType, control)
-  local a = setmetatable({ handlers = {}, animType = animType, control = control, duration = 200, delay = 0 }, Anim)
+function Timeline:InsertAnimation(animationType, control, offset)
+  local a = setmetatable({ handlers = {}, animType = animationType, control = control, duration = 200, delay = 0, offset = offset or 0 }, Anim)
   table.insert(self.anims, a)
   return a
 end
@@ -95,6 +95,7 @@ function Timeline:PlayFromStart()
   self.playing, self.progress, self.firedHalf = true, 0, false
   M.playingTimelines[self] = true
 end
+function Timeline:SetPlaybackType() end
 function Timeline:Stop()
   if not self.playing then return end
   self.playing = false
@@ -103,9 +104,9 @@ function Timeline:Stop()
 end
 function Timeline:IsPlaying() return self.playing end
 function Timeline:GetProgress() return self.progress end
-function Timeline:GetDuration()
+function Timeline:GetDuration() -- the timeline ends when its last animation (offset + delay + duration) ends
   local d = 0
-  for _, a in ipairs(self.anims) do d = d + a.duration + a.delay end
+  for _, a in ipairs(self.anims) do d = math.max(d, a.offset + a.delay + a.duration) end
   return d
 end
 local function fireAnimStop(a, tl)
@@ -194,6 +195,42 @@ function CALLBACK_MANAGER:FireCallbacks(name, ...)
   for _, fn in ipairs(self.callbacks[name] or {}) do fn(name, ...) end
 end
 function M.fireCallback(name, ...) CALLBACK_MANAGER:FireCallbacks(name, ...) end
+
+-- chat links (esoui libraries/utility/zo_linkhandler.lua): |H<style>:<type>:<data...>|h[text]|h; a click
+-- fires the registered callbacks with (link, button, text, style, type, data...); a callback that
+-- returns true marks the link handled
+function zo_strjoin(sep, ...)
+  local n = select("#", ...)
+  local parts = {}
+  for i = 1, n do parts[i] = tostring((select(i, ...))) end
+  return table.concat(parts, sep)
+end
+function zo_strsplit(sep, s)
+  local out = {}
+  for p in s:gmatch("[^" .. sep .. "]+") do out[#out + 1] = p end
+  return unpack(out)
+end
+function ZO_LinkHandler_CreateLink(text, color, linkType, ...)
+  return string.format("|H%d:%s|h[%s]|h", LINK_STYLE_BRACKETS, zo_strjoin(":", linkType, ...), text)
+end
+function ZO_LinkHandler_ParseLink(link)
+  local linkStyle, data, text = link:match("|H(.-):(.-)|h(.-)|h")
+  return text, linkStyle, zo_strsplit(":", data)
+end
+LINK_HANDLER = {
+  LINK_CLICKED_EVENT = "ZO_LinkHandler_LinkClickedEvent",
+  LINK_MOUSE_UP_EVENT = "ZO_LinkHandler_LinkMouseUpEvent",
+  callbacks = {},
+}
+function LINK_HANDLER:RegisterCallback(name, fn)
+  self.callbacks[name] = self.callbacks[name] or {}
+  table.insert(self.callbacks[name], fn)
+end
+function LINK_HANDLER:FireCallbacks(name, ...)
+  local result
+  for _, fn in ipairs(self.callbacks[name] or {}) do result = fn(...) or result end
+  return result
+end
 
 function GetGameTimeMilliseconds() return M.clock end
 function IsInGamepadPreferredMode() return M.state.gamepad end

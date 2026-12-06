@@ -39,9 +39,12 @@ H.test("add: default block centred, 300x200, dark grey 80%, no mouse, named unde
   local l, t, r, b = H.rect(CONT .. "Block1")
   H.expect.eq(l, 810, "left"); H.expect.eq(t, 440, "top")
   H.expect.eq(r, 1110, "right"); H.expect.eq(b, 640, "bottom")
-  local c = view.centerColor
+  local surface = H.ctrl(CONT .. "Block1Backdrop")
+  H.expect.truthy(surface and surface:GetParent() == view, "colour surface is a child of the block wrapper")
+  H.expect.eq(H.anchor(CONT .. "Block1Backdrop").point, CENTER, "surface centred on its wrapper (pulse scales about the centre)")
+  local c = surface.centerColor
   H.expect.near(c[1], 0.12, 1e-9, "r"); H.expect.near(c[4], 0.8, 1e-9, "a")
-  H.expect.falsy(view:IsMouseEnabled(), "block mouse")
+  H.expect.falsy(view:IsMouseEnabled(), "block mouse"); H.expect.falsy(surface:IsMouseEnabled(), "surface mouse")
   H.expect.falsy(H.hidden(CONT .. "Block1"), "visible")
   H.expect.truthy(H.chat()[#H.chat()]:find("Block added #1", 1, true), "chat: added")
 end)
@@ -139,7 +142,7 @@ H.test("list: one line per block with geometry, references and colour", function
   setRect(H.sv().blocks[1], 10, 20, 310, 220)
   H.slash("/acb", "list")
   local line = H.chat()[#H.chat()]
-  H.expect.truthy(line:find("#1  300x200  L%+10 T%+20  rgb%(31,31,31%) 80%%$", 1), "line: " .. line)
+  H.expect.truthy(line:find("%[#1%]|h  300x200  L%+10 T%+20  rgb%(31,31,31%) 80%%$", 1), "line: " .. line)
 end)
 
 H.test("persistence: blocks survive a reload with their geometry and colour", function()
@@ -156,7 +159,7 @@ H.test("persistence: blocks survive a reload with their geometry and colour", fu
   H.expect.eq(sv.blocks[1].id, 2, "block 2")
   local l, t, r, bt = H.rect(CONT .. "Block1")
   H.expect.eq(l, 1620, "restored left"); H.expect.eq(r, 1920, "restored right")
-  local c = H.ctrl(CONT .. "Block1").centerColor
+  local c = H.ctrl(CONT .. "Block1Backdrop").centerColor
   H.expect.eq(c[1], 1, "restored r"); H.expect.near(c[4], 0.5, 1e-9, "restored a")
   H.expect.falsy(H.hidden(CONT .. "Block1"), "restored view visible")
 end)
@@ -179,4 +182,35 @@ H.test("startup line once; /acb and /acb help print the help block", function()
   H.expect.eq(#chat, 11, "help again on /acb help")
   H.slash("/acb", "bogus")
   H.expect.truthy(chat[12]:find("Unknown command: bogus", 1, true), "unknown command still shows the usage")
+end)
+
+H.test("list lines carry a clickable [#id] link; clicking pulses that block; off-screen blocks are flagged", function()
+  H.reset()
+  H.slash("/acb", "add")
+  local bd = H.ctrl(CONT .. "Block1Backdrop")
+  H.slash("/acb", "list")
+  local line = H.chat()[#H.chat()]
+  local link = line:match("|H1:ACB:1|h%[#1%]|h")
+  H.expect.truthy(link, "link in: " .. line)
+  H.expect.falsy(line:find("off-screen", 1, true), "on-screen block has no flag")
+  H.expect.eq(H.playingCount(), 0, "nothing playing")
+  H.expect.eq(H.fireLink(link, 1), true, "click handled")
+  H.expect.eq(H.playingCount(), 1, "one pulse playing")
+  H.fireLink(link, 1) -- the chat fires clicked AND mouse-up for one click: a restart, not a stack
+  H.expect.eq(H.playingCount(), 1, "restarted, not stacked")
+  H.tick(20) -- 2000 ms > 3 x 420 ms
+  H.expect.eq(H.playingCount(), 0, "pulse finished")
+  H.expect.near(bd:GetScale(), 1, 1e-9, "scale back to 1")
+  -- a block that drifted off-screen: flagged, and still pulseable (it is the rescue case)
+  setRect(H.sv().blocks[1], -500, 100, -200, 400)
+  H.slash("/acb", "list")
+  line = H.chat()[#H.chat()]
+  H.expect.truthy(line:find("off-screen", 1, true), "flag in: " .. line)
+  H.fireLink(link, 1)
+  H.expect.eq(H.playingCount(), 1, "off-screen block still pulses")
+  -- a stale link (block deleted meanwhile) is handled but does nothing
+  H.slash("/acb", "delete 1")
+  H.tick(20)
+  H.expect.eq(H.fireLink(link, 1), true, "stale link handled")
+  H.expect.eq(H.playingCount(), 0, "no pulse for a deleted block")
 end)

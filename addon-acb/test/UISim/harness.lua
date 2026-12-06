@@ -47,6 +47,7 @@ function H.reset(opts)
   C.GuiRoot:SetDimensions(C.rootW, C.rootH)
   GuiRoot = C.GuiRoot
   E.controlRegistry = C.registry
+  LINK_HANDLER.callbacks, CALLBACK_MANAGER.callbacks = {}, {} -- a reload starts with fresh callback registries
   S.reset()
   H.loadAddon()
   E.fire(EVENT_ADD_ON_LOADED, H.ADDON)
@@ -71,6 +72,15 @@ function H.resize(w, h)
 end
 function H.chat() return E.chat end
 function H.fireEvent(event, ...) E.fire(event, ...) end
+-- chat links: fire the mouse-up event the way the chat does; returns true when a callback handled it
+function H.fireLink(link, button)
+  return LINK_HANDLER:FireCallbacks(LINK_HANDLER.LINK_MOUSE_UP_EVENT, link, button or 1, ZO_LinkHandler_ParseLink(link))
+end
+function H.playingCount()
+  local n = 0
+  for _ in pairs(E.playingTimelines) do n = n + 1 end
+  return n
+end
 
 function H.tick(n)
   for _ = 1, (n or 1) do E.tick(100) end

@@ -190,8 +190,14 @@ local function acquireView()
   local c = table.remove(l.viewPool)
   if not c then
     l.viewSeq = l.viewSeq + 1
-    c = l.container:CreateControl("$(parent)Block" .. l.viewSeq, CT_BACKDROP)
+    c = l.container:CreateControl("$(parent)Block" .. l.viewSeq, CT_CONTROL)
     c:SetMouseEnabled(false) -- blocks never intercept clicks (design 1)
+    -- the colour surface is CENTRED on its wrapper, so a scale animation (the identification pulse)
+    -- grows from the centre: a scaled control keeps its anchored point fixed (ADR scale lesson)
+    local bd = c:CreateControl("$(parent)Backdrop", CT_BACKDROP)
+    bd:SetMouseEnabled(false)
+    bd:SetAnchor(CENTER, c, CENTER, 0, 0)
+    c.backdrop = bd
   end
   c:SetHidden(false)
   return c
@@ -223,8 +229,40 @@ l.applyBlock = function(b)
   else
     c:SetAnchor(TOP, l.container, CENTER, 0, b.vOff - b.h / 2)
   end
-  c:SetCenterColor(b.r, b.g, b.b, b.a)
-  c:SetEdgeColor(b.r, b.g, b.b, b.a)
+  local bd = c.backdrop
+  bd:SetDimensions(b.w, b.h)
+  bd:SetCenterColor(b.r, b.g, b.b, b.a)
+  bd:SetEdgeColor(b.r, b.g, b.b, b.a)
+end
+
+---Identification pulse for the /acb list links: three heartbeat beats of the colour surface, scaled
+---about its centre. Restarting while playing just restarts (the chat fires two link events per click).
+local PULSE_SCALE, PULSE_BEAT_MS, PULSE_BEATS = 1.12, 420, 3
+l.pulses = {} -- block id -> timeline
+
+---@type fun(b: acb.block)
+l.pulse = function(b)
+  local view = l.views[b.id]
+  if not view then return end
+  local tl = l.pulses[b.id]
+  if tl and tl:IsPlaying() then tl:Stop() end
+  tl = ANIMATION_MANAGER:CreateTimeline()
+  local bd = view.backdrop
+  local upMs = math.floor(PULSE_BEAT_MS * 0.3)
+  for i = 0, PULSE_BEATS - 1 do
+    local t0 = i * PULSE_BEAT_MS
+    local up = tl:InsertAnimation(ANIMATION_SCALE, bd, t0)
+    up:SetDuration(upMs)
+    up:SetScaleValues(1, PULSE_SCALE)
+    up:SetEasingFunction(ZO_EaseOutQuadratic)
+    local down = tl:InsertAnimation(ANIMATION_SCALE, bd, t0 + upMs)
+    down:SetDuration(PULSE_BEAT_MS - upMs)
+    down:SetScaleValues(PULSE_SCALE, 1)
+    down:SetEasingFunction(ZO_EaseInQuadratic)
+  end
+  tl:SetPlaybackType(ANIMATION_PLAYBACK_ONE_SHOT)
+  l.pulses[b.id] = tl
+  tl:PlayFromStart()
 end
 
 ---@type fun(id: number)
@@ -294,16 +332,35 @@ local function printLine(msg)
 end
 
 local REF_NAME = { [LEFT] = "L", [RIGHT] = "R", [CENTER] = "C", [TOP] = "T", [BOTTOM] = "B" }
+local LINK_TYPE = "ACB"
 
----One line per block for /acb list: "#id  WxH  Href+off Vref+off  rgb  alpha%"
+---One line per block for /acb list: "[#id]  WxH  Href+off Vref+off  rgb  alpha%[  off-screen]".
+---[#id] is a chat link of type "ACB": clicking it makes that block pulse, so the user can tell which
+---one the line is - the rescue tool for blocks that drifted off-screen or whose handle is covered.
 ---@type fun(b: acb.block): string
 local function describe(b)
   local function px(v) return math.floor(v + 0.5) end
-  return string.format("#%d  %dx%d  %s%+d %s%+d  rgb(%d,%d,%d) %d%%",
-    b.id, px(b.w), px(b.h),
+  local rootW, rootH = rootSize()
+  local lt, tp, rg, bt = l.rectOf(b, rootW, rootH)
+  local off = (rg <= 0 or bt <= 0 or lt >= rootW or tp >= rootH) and ("  " .. t("off-screen")) or ""
+  return string.format("%s  %dx%d  %s%+d %s%+d  rgb(%d,%d,%d) %d%%%s",
+    ZO_LinkHandler_CreateLink("#" .. b.id, nil, LINK_TYPE, b.id),
+    px(b.w), px(b.h),
     REF_NAME[b.hRef] or "?", px(b.hOff), REF_NAME[b.vRef] or "?", px(b.vOff),
-    px(b.r * 255), px(b.g * 255), px(b.b * 255), px(b.a * 100))
+    px(b.r * 255), px(b.g * 255), px(b.b * 255), px(b.a * 100), off)
 end
+
+---A [#id] link was clicked: pulse that block. Registered for both link events the chat fires (ZOS's
+---chat router does the same); returns true = handled, so no "unhandled link" fallback fires.
+---@type fun(link: string, button: number, text: string, style: string, linkType: string, data: string): boolean?
+local function onLinkClicked(_, _, _, _, linkType, data)
+  if linkType ~= LINK_TYPE then return nil end
+  local b = l.findBlock(tonumber(data))
+  if b then l.pulse(b) end
+  return true
+end
+LINK_HANDLER:RegisterCallback(LINK_HANDLER.LINK_CLICKED_EVENT, onLinkClicked)
+LINK_HANDLER:RegisterCallback(LINK_HANDLER.LINK_MOUSE_UP_EVENT, onLinkClicked)
 
 local function helpRow(cmd, text)
   printLine(string.format("  %-18s %s", cmd, text))
@@ -314,7 +371,7 @@ end
 local function printHelp()
   printLine(string.format("ACB %s - Add Custom Backdrops", VERSION))
   helpRow("/acb add", t("add a block at the screen centre"))
-  helpRow("/acb list", t("list all blocks"))
+  helpRow("/acb list", t("list all blocks (click a # to make that block pulse)"))
   helpRow("/acb delete <n>", t("delete block #n (n as shown by /acb list)"))
   helpRow("/acb help", t("show this help"))
 end
