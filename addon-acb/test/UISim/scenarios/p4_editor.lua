@@ -148,9 +148,9 @@ H.test("RGB boxes: 0-255 each, Enter applies (clamped), garbage ignored, boxes f
   H.expect.eq(rBox:GetText(), "255", "R follows the wheel (full value after the sync)"); H.expect.eq(bBox:GetText(), "0")
   H.expect.eq(gBox:GetText(), "0", "G follows too")
   -- focus holds the window
-  H.mouse(10, 10); H.fire(rBox, "OnFocusGained"); H.fire("ACBEditBox", "OnMouseExit")
+  H.mouse(10, 10); H.fire("ACBEditBoxRBoxBGRBox", "OnFocusGained"); H.fire("ACBEditBox", "OnMouseExit")
   H.expect.truthy(shown("ACBEdit"), "a focused box keeps the window")
-  H.fire(rBox, "OnFocusLost")
+  H.fire("ACBEditBoxRBoxBGRBox", "OnFocusLost")
   H.expect.falsy(shown("ACBEdit"), "focus lost, mouse outside: hidden")
 end)
 
