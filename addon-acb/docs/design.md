@@ -93,8 +93,9 @@ S2 结果（2026-12-06 09:27–09:30，owner 实测，MEASURED）：①"默认"�
 /script zo_callLater(function() d("cur="..SCENE_MANAGER:GetCurrentSceneName().." hud="..tostring(SCENE_MANAGER:IsShowing("hud")).." hudui="..tostring(SCENE_MANAGER:IsShowing("hudui"))) end,3000)
 ```
 （期望 `cur=hud hud=true hudui=false`；同一条在 3 秒内按住 Alt 再测一次。）
-设计含义：色块必须在 **hud 和 hudui** 两场景都显示（否则每打一次字就闪一下），其余场景隐藏；"interact"（NPC 对话，
-HUD 仍在）是否显示待 owner 定。
+重测（09:41，MEASURED）：聊天区输完不动 `cur=hudui hud=false hudui=true`；人物走路 `cur=hud hud=true hudui=false`。
+**决定（owner）：仅当 cur ∈ {hud, hudui} 显示，其余场景（含 interact）隐藏。** 实现：同一个 `ZO_SimpleSceneFragment`
+加到 hud 与 hudui 两场景（两场景共有的 fragment 在 hud↔hudui 切换时不隐不显，模拟器场景验证）。
 
 **S3 取色器能否输入色值**
 本地 esoui 源码（DOCUMENTED）：键盘版取色器有 Red/Green/Blue/Alpha 四个 `ZO_EditSpinner` 数值框
@@ -110,6 +111,8 @@ HUD 仍在）是否显示待 owner 定。
 S3 结果（09:30–09:33，owner 实测，MEASURED）：准模态（原话"非强制模态，但体验上足够优先"）；拖滑条不打印；确认打印
 `picked 0.50 0.47 0.45 0.80`；取消打印初始值 `picked 0.50 0.20 0.10 0.80`。与源码一致。**决定（owner）：颜色不需要实时，
 取色器关闭时所见即所得即可**——回调里应用并保存；取消回调（初始色）等于无操作。R/G/B/A 数值框能否键入：未报，待补。
+补（owner 实测 + 截图，MEASURED）：四个 **0–255 整数框可直接键入**（alpha 0.8 显示为 204，即 ×255）；布局：NEW/CURRENT
+色块、色轮、竖向 Value 滑条、OPACITY 横滑条、四数值框、Accept/Cancel；屏幕居中准模态。决定：复用 `COLOR_PICKER`，不自建。
 
 **S4 LAM 独立控件**：`LAMCreateControl[type](parent, widgetData)`（本地 LAM 源码 LibAddonMenu-2.0.lua:744/901，
 DOCUMENTED 存在）。弹窗里的颜色/透明度控件用它创建；widgetData 需要哪些字段（name/getFunc/setFunc/
@@ -124,10 +127,14 @@ updateValue...）读 LAM 源码确认，并在模拟器里跑通。
 ADR 已实测 alpha 0 可命中；此处验证的是与原生 UI 的上下关系。清理：`/script ACBProbe:SetHidden(true)`。
 S5 首跑（owner）：`S5 armed` 有输出，enter/exit 全无——色块已被 S1 后的清理 `SetHidden(true)`，测量无效；重做：
 `/script ACBProbe:SetHidden(false)` 后移鼠标（handler 仍挂着）。
+重做（owner，MEASURED）：色块不可见；鼠标在色块区域内移动触发 enter/exit，原话"其输出能够匹配之前色块的区域"。被聊天
+窗口盖住的部分是否不触发：未明确，P3 用真实衬底在游戏内再测（聊天区是否可鼠标决定能否"隔着聊天"抓到）。**S5 通过。**
 
 ## 分期
 
 - **P1 spikes**：S1-S5，结果写回本文件；任何一条推翻假设就先改设计。
+  状态（2026-12-06）：S1 ✓ S2 ✓ S3 ✓ S5 ✓（游戏内）；S4 离线核对 LAM 源码。无假设被推翻；两处修正（GetChild 1 起始、
+  子控件命名 `$(parent)`）已写回。
 - **P2 核心**：容器 + 模型（锚点选择、序列化）+ 持久化 + 命令 + 场景门控；模拟器场景：
   add/delete/持久化、锚点选择（离哪边近选哪边）、改分辨率后的位置换算、场景切换显隐。
 - **P3 衬底**：靠近显示/离开隐藏、拖拽、窗口式边角缩放（含最小尺寸）、工具按钮布局；
