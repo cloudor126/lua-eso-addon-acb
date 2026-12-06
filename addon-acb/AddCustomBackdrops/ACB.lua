@@ -623,7 +623,7 @@ l.onButtonEnter = function(self)
   elseif self.tip == "clone" then
     text = t("Clone this block: same colour and size, placed to its lower right")
   else
-    text = t("Edit colour and opacity")
+    text = t("Edit colour and opacity (double-clicking the block does the same)")
   end
   InitializeTooltip(InformationTooltip, self, TOPRIGHT, -10, 0, TOPLEFT) -- ZOS idiom: left of the owner
   SetTooltipText(InformationTooltip, text)
@@ -779,20 +779,22 @@ m.editorTarget = function() return l.editorTarget end -- section 7 opens the win
 --========================================
 -- Auto-hiding (owner): shown by the gear button or a double-click on the move area, hidden as soon as
 -- the mouse leaves it - no close button, no click-outside catcher (the first version closed on any
--- release that happened to land on its full-screen catcher: the second click of a double-click, a
--- slider drag released slightly outside...). Locks: no hiding while a slider drag is held or the
--- numeric box has focus. It appears next to the block (above its top-right corner; below when there
--- is no room; kept inside the screen) - never centred, so the live preview stays visible. Esc is not
--- ours (owner agreed). Colour: a swatch that opens COLOR_PICKER (MEASURED S3: it calls back once on
--- confirm, with the initial values on cancel); the editor hides while the picker is up. Opacity: our
--- own slider, live while dragging, plus a numeric box; 0% is allowed (owner). Closed when its block
--- is deleted or the hud scene hides.
--- Look = ZOS's own dialog pieces (zo_dialog.xml / zo_colorpicker_keyboard.xml / windowtemplates.xml):
--- ZO_DefaultBackdrop (Tooltips/UI-Border.dds edge + UI-TooltipCenter.dds centre), title ZoFontWinH2
--- centred over a horizontalDivider.dds, labels ZoFontWinH4 in INTERFACE_TEXT_COLOR_SELECTED, the
--- colour picker's swatch frame, slider frame and pip.
+-- release that happened to land on its full-screen catcher). Locks: no hiding while a slider drag is
+-- held, the numeric box has focus or the window itself is being dragged. It appears next to the block
+-- (above its top-right corner; below when there is no room; kept inside the screen) - never centred,
+-- so the live preview stays visible. Esc is not ours (owner agreed).
+-- Colour is picked IN the window (owner's choice: ZOS's centred COLOR_PICKER dialog could cover the
+-- block, and re-parenting that shared singleton would be invasive): the same engine pieces ZOS uses
+-- (zo_colorpicker_keyboard.xml + zo_colorpicker_shared.lua) - a CT_COLORSELECT wheel with the pip
+-- thumb, a vertical value slider whose gradient follows the hue, our horizontal alpha slider, the
+-- swatch frame as a live preview. Every change applies to the block at once; 0% is allowed (owner).
+-- Closed when its block is deleted or the hud scene hides.
+-- Look = ZOS's own dialog pieces (zo_dialog.xml / windowtemplates.xml): ZO_DefaultBackdrop
+-- (Tooltips/UI-Border.dds edge + UI-TooltipCenter.dds centre), title ZoFontWinH2 centred over a
+-- horizontalDivider.dds, labels ZoFontWinH4 in INTERFACE_TEXT_COLOR_SELECTED.
 local EDIT = "ACBEdit"
-local EDIT_W, EDIT_H = 420, 290
+local EDIT_W, EDIT_H = 420, 344
+local WHEEL = 128
 
 local function hexOf(b)
   local function px(v) return math.floor(v * 255 + 0.5) end
@@ -805,7 +807,7 @@ local function buildEditor()
   local r, g, b, a = GetInterfaceColor(INTERFACE_COLOR_TYPE_TEXT_COLORS, INTERFACE_TEXT_COLOR_SELECTED)
   local root = WINDOW_MANAGER:CreateTopLevelWindow(EDIT)
   root:SetDimensions(EDIT_W, EDIT_H)
-  root:SetDrawLayer(DL_CONTROLS) -- above the HUD and the chat; the colour picker (its own window) replaces it
+  root:SetDrawLayer(DL_CONTROLS) -- above the HUD and the chat
   root:SetDrawTier(DT_HIGH)
   root:SetDrawLevel(0)
   root:SetHidden(true)
@@ -829,63 +831,89 @@ local function buildEditor()
   end
   local function hint(name, x, y, text) -- small, dim, two lines at most, never past the right edge
     local c = label(name, x, y, EDIT_W - x - 30, "ZoFontGame", text)
-    c:SetDimensions(EDIT_W - x - 30, 36) -- two lines of ZoFontGame, if a translation needs them
+    c:SetDimensions(EDIT_W - x - 30, 36)
     c:SetWrapMode(TEXT_WRAP_MODE_WORD_WRAP)
     c:SetColor(0.7, 0.7, 0.7, 1)
     return c
   end
-  local title = label("Title", 30, 14, EDIT_W - 60, "ZoFontWinH2") -- ZO_DialogTitle: centred, 15 px down
-  title:SetAnchor(TOPLEFT, box, TOPLEFT, 30, 15)
+  local function texture(name, tex, x, y, w, h)
+    local t = box:CreateControl("$(parent)" .. name, CT_TEXTURE)
+    if tex then t:SetTexture(tex) end
+    t:SetDimensions(w, h)
+    t:SetAnchor(TOPLEFT, box, TOPLEFT, x, y)
+    t:SetMouseEnabled(false)
+    return t
+  end
+  local function sliderFrame(name, x, y, w, h) -- the picker's slider frame art
+    local f = texture(name, "EsoUI/Art/Miscellaneous/colorPicker_sliderFrame.dds", x, y, w, h)
+    f:SetTextureCoords(0, 0.6875, 0, 1)
+    return f
+  end
+  local title = label("Title", 30, 15, EDIT_W - 60, "ZoFontWinH2") -- ZO_DialogTitle: centred, 15 px down
   title:SetHorizontalAlignment(TEXT_ALIGN_CENTER)
-  local divider = box:CreateControl("$(parent)Divider", CT_TEXTURE)
-  divider:SetTexture("EsoUI/Art/Miscellaneous/horizontalDivider.dds")
-  divider:SetDimensions(EDIT_W - 60, 8)
-  divider:SetAnchor(TOPLEFT, box, TOPLEFT, 30, 52)
+  local divider = texture("Divider", "EsoUI/Art/Miscellaneous/horizontalDivider.dds", 30, 52, EDIT_W - 60, 8)
   hint("Hint", 30, 62, t("Drag the window to move it; it hides when the mouse leaves"))
-  -- colour row: the picker's swatch (64x64 frame, colour fill inside) + hex text
-  label("ColourLabel", 30, 104, 80, nil, t("Colour"))
-  local swatch = box:CreateControl("$(parent)Swatch", CT_BACKDROP)
-  swatch:SetDimensions(58, 56)
-  swatch:SetAnchor(TOPLEFT, box, TOPLEFT, 124, 96)
-  swatch:SetEdgeColor(0, 0, 0, 0)
-  swatch:SetMouseEnabled(true)
-  swatch:SetHandler("OnMouseUp", function(_, button, upInside) if button == 1 and upInside then l.openPicker() end end)
-  local frame = box:CreateControl("$(parent)SwatchFrame", CT_TEXTURE)
-  frame:SetTexture("EsoUI/Art/Miscellaneous/colorPicker_swatchFrame.dds")
-  frame:SetDimensions(64, 64)
-  frame:SetAnchor(CENTER, swatch, CENTER, 0, 0)
-  frame:SetMouseEnabled(false)
-  local hex = label("Hex", 206, 116, 120)
-  hint("SwatchHint", 206, 140, t("Click the swatch to open the colour picker"))
-  -- opacity row: the picker's horizontal slider (frame texture + rotated pip), value label, numeric box
-  label("AlphaLabel", 30, 180, 80, nil, t("Opacity"))
-  local sliderBg = box:CreateControl("$(parent)AlphaSliderBg", CT_TEXTURE)
-  sliderBg:SetTexture("EsoUI/Art/Miscellaneous/colorPicker_sliderFrame.dds")
-  sliderBg:SetTextureCoords(0, 0.6875, 0, 1)
-  sliderBg:SetDimensions(200, 22)
-  sliderBg:SetAnchor(TOPLEFT, box, TOPLEFT, 124, 178)
-  sliderBg:SetMouseEnabled(false)
+  -- colour row: the wheel + the value slider (the picker's layout, 2x), live preview, hex
+  label("ColourLabel", 30, 110, 60, nil, t("Colour"))
+  local wheel = box:CreateControl("$(parent)Wheel", CT_COLORSELECT)
+  wheel:SetDimensions(WHEEL, WHEEL)
+  wheel:SetAnchor(TOPLEFT, box, TOPLEFT, 100, 104)
+  wheel:SetMouseEnabled(true)
+  local pip = wheel:CreateControl("$(parent)Pip", CT_TEXTURE)
+  pip:SetTexture("EsoUI/Art/Miscellaneous/colorPicker_pip.dds")
+  wheel:SetColorWheelThumbTextureControl(pip)
+  local valueGrad = texture("ValueGradient", nil, 248, 104, 22, WHEEL) -- ZOS: black -> full-valued hue
+  local valueFrame = sliderFrame("ValueFrame", 248, 104, 22, WHEEL + 6)
+  valueFrame:SetAnchor(TOPLEFT, box, TOPLEFT, 248, 101)
+  local value = box:CreateControl("$(parent)ValueSlider", CT_SLIDER) -- vertical by default
+  value:SetDimensions(22, WHEEL)
+  value:SetAnchor(TOPLEFT, box, TOPLEFT, 248, 104)
+  value:SetThumbTexture("EsoUI/Art/Miscellaneous/colorPicker_slider_vertical.dds", nil, nil, 16, 32)
+  value:SetMinMax(0, 1)
+  value:SetValueStep(1 / 255)
+  value:SetMouseEnabled(true)
+  local preview = box:CreateControl("$(parent)Preview", CT_BACKDROP)
+  preview:SetDimensions(58, 56)
+  preview:SetAnchor(TOPLEFT, box, TOPLEFT, 300, 104)
+  preview:SetEdgeColor(0, 0, 0, 0)
+  texture("PreviewFrame", "EsoUI/Art/Miscellaneous/colorPicker_swatchFrame.dds", 0, 0, 64, 64):SetAnchor(CENTER, preview, CENTER, 0, 0)
+  local hex = label("Hex", 296, 172, 120)
+  hint("WheelHint", 296, 196, t("Drag the wheel to pick, the vertical bar for brightness"))
+  -- opacity row: the picker's horizontal slider (gradient + frame + rotated pip), numeric box
+  label("AlphaLabel", 30, 252, 80, nil, t("Opacity"))
+  local alphaGrad = texture("AlphaGradient", nil, 124, 250, 200, 22) -- ZOS: colour at 0 -> .85 alpha
+  local alphaFrame = sliderFrame("AlphaFrame", 124, 250, 206, 28)
+  alphaFrame:SetAnchor(TOPLEFT, box, TOPLEFT, 121, 247)
   local slider = box:CreateControl("$(parent)AlphaSlider", CT_SLIDER)
-  slider:SetOrientation(ORIENTATION_HORIZONTAL) -- a CT_SLIDER defaults to vertical (owner: "纵横错了")
+  slider:SetOrientation(ORIENTATION_HORIZONTAL) -- a CT_SLIDER defaults to vertical
   slider:SetDimensions(200, 22)
-  slider:SetAnchor(TOPLEFT, box, TOPLEFT, 124, 178)
+  slider:SetAnchor(TOPLEFT, box, TOPLEFT, 124, 250)
   slider:SetThumbTexture("EsoUI/Art/Miscellaneous/colorPicker_slider_vertical.dds", nil, nil, 32, 16)
   slider:GetThumbTextureControl():SetTextureRotation(ZO_HALF_PI) -- the picker's pip is vertical art
   slider:SetMinMax(0, 100)
   slider:SetValueStep(1)
   slider:SetMouseEnabled(true)
-  slider:SetHandler("OnValueChanged", function(_, value, reason)
+  slider:SetHandler("OnValueChanged", function(_, v, reason)
     if reason == EVENT_REASON_SOFTWARE then return end
-    l.setAlpha(value)
+    l.setAlpha(v)
   end)
-  slider:SetHandler("OnMouseDown", function() l.editorHold(1) end)
-  slider:SetHandler("OnSliderReleased", function() l.editorHold(-1) end)
+  local function holdSlider(c)
+    c:SetHandler("OnMouseDown", function() l.editorHold(1) end)
+    c:SetHandler("OnMouseUp", function() l.editorHold(-1) end)
+    c:SetHandler("OnSliderReleased", function() l.editorHold(-1) end) -- a drag released outside the control
+  end
+  holdSlider(slider)
+  holdSlider(value)
+  value:SetHandler("OnValueChanged", function(_, v, reason)
+    if reason == EVENT_REASON_SOFTWARE then return end
+    wheel:SetValue(1 - v) -- ZOS: the slider shows 1 - value
+  end)
+  wheel:SetHandler("OnColorSelected", function(_, cr, cg, cb) l.setColour(cr, cg, cb) end)
   -- numeric box (LAM's recipe; CreateControlFromVirtual exists on WindowManager only). It is the
   -- single value display: it follows the slider live and takes typed values (owner: no extra label).
   local valueBg = WINDOW_MANAGER:CreateControlFromVirtual("$(parent)AlphaValueBG", box, "ZO_EditBackdrop")
   valueBg:SetDimensions(64, 24)
-  valueBg:SetAnchor(TOPLEFT, box, TOPLEFT, 340, 178)
-  hint("AlphaHint", 124, 210, t("Drag the slider, or type 0-100 + Enter"))
+  valueBg:SetAnchor(TOPLEFT, box, TOPLEFT, 340, 249)
   local edit = WINDOW_MANAGER:CreateControlFromVirtual("$(parent)AlphaValueBox", valueBg, "ZO_DefaultEditForBackdrop")
   edit:SetMaxInputChars(3)
   edit:SetHandler("OnFocusGained", function() l.editorHold(1); if l.editor then l.editor.editFocused = true end end)
@@ -897,6 +925,8 @@ local function buildEditor()
     l.setAlphaFromText(self:GetText())
     self:LoseFocus()
   end)
+  hint("AlphaHint", 124, 284, t("Drag the slider, or type 0-100 + Enter"))
+
   ---@class acb.editorDrag
   ---@field sx number
   ---@field sy number
@@ -907,7 +937,9 @@ local function buildEditor()
   ---@field root any
   ---@field box any
   ---@field title any
-  ---@field swatch any
+  ---@field wheel any
+  ---@field value any
+  ---@field preview any
   ---@field hex any
   ---@field slider any
   ---@field edit any
@@ -915,15 +947,17 @@ local function buildEditor()
   ---@field blockId number?
   ---@field drag acb.editorDrag?
   ---@field editFocused boolean
+  ---@field syncing boolean
   ---@type acb.editor
-  local editor = { root = root, box = box, title = title, swatch = swatch, hex = hex, slider = slider,
-    edit = edit, hold = 0, blockId = nil, drag = nil, editFocused = false }
+  local editor = { root = root, box = box, title = title, wheel = wheel, value = value, preview = preview,
+    hex = hex, slider = slider, edit = edit, hold = 0, blockId = nil, drag = nil, editFocused = false,
+    syncing = false, valueGrad = valueGrad, alphaGrad = alphaGrad }
   l.editor = editor
   return editor
 end
 
----Move the window by dragging its blank area (owner): same skeleton as the block drag - OnUpdate
----while the button is held, nothing saved.
+---Drag the window by its blank area (owner): same skeleton as the block drag - OnUpdate while the
+---button is held, nothing saved.
 ---@type fun()
 l.editorDragStart = function()
   local e = l.editor
@@ -947,8 +981,7 @@ l.editorDragUpdate = function()
   local mx, my = GetUIMousePosition()
   local x, y = e.drag.x + (mx - e.drag.sx), e.drag.y + (my - e.drag.sy)
   local rootW, rootH = rootSize()
-  local w, h = EDIT_W, EDIT_H
-  x = zo_clamp(x, -w + 40, rootW - 40) -- keep a grabbable part on screen
+  x = zo_clamp(x, -EDIT_W + 40, rootW - 40) -- keep a grabbable part on screen
   y = zo_clamp(y, 0, rootH - 40)
   e.root:ClearAnchors()
   e.root:SetAnchor(TOPLEFT, GuiRoot, TOPLEFT, x, y)
@@ -963,38 +996,45 @@ l.editorDragStop = function()
   l.editorHold(-1)
 end
 
----Hide the editor unless a slider drag / the numeric box holds it, and only once the mouse is
----really outside the box (the box's OnMouseExit also fires when the mouse moves onto a child).
----@type fun()
-l.editorHoverCheck = function()
-  local e = l.editor
-  if not e or e.root:IsHidden() or e.hold > 0 then return end
-  local mx, my = GetUIMousePosition()
-  if mouseInRect(e.box, mx, my) then return end
-  l.closeEditor()
-end
-
----@type fun(delta: number)
-l.editorHold = function(delta)
+---The picker's gradients (zo_colorpicker_shared.lua UpdateColors): the value bar runs black ->
+---full-valued hue, the alpha bar colour@0 -> colour@.85; the preview shows the colour.
+---@type fun(cr: number, cg: number, cb: number, ca: number)
+local function paintGradients(cr, cg, cb, ca)
   local e = l.editor
   if not e then return end
-  e.hold = math.max(0, e.hold + delta)
-  if delta < 0 then l.editorHoverCheck() end
+  local fr, fg, fb = e.wheel:GetFullValuedColorAsRGB()
+  e.valueGrad:SetGradientColors(ORIENTATION_VERTICAL, 0, 0, 0, 1, fr, fg, fb, 1)
+  e.alphaGrad:SetGradientColors(ORIENTATION_HORIZONTAL, cr, cg, cb, 0, cr, cg, cb, 0.85)
+  e.preview:SetCenterColor(cr, cg, cb, ca)
 end
 
----Reflect the block in the editor (slider/edit box re-set only when `syncInputs`).
+---Reflect the block in the editor (wheel / value / alpha re-set only when `syncInputs`).
 ---@type fun(b: acb.block, syncInputs: boolean)
 l.refreshEditor = function(b, syncInputs)
   local e = l.editor
   if not e then return end
-  e.swatch:SetCenterColor(b.r, b.g, b.b, 1)
   e.hex:SetText(hexOf(b))
   local p = pctOf(b.a)
-  if not e.editFocused then e.edit:SetText(tostring(p)) end -- live while the slider moves; typed text is left alone
-  if syncInputs then
+  if syncInputs then -- the wheel first: the gradients read its full-valued colour
+    e.syncing = true
+    e.wheel:SetColorAsRGB(b.r, b.g, b.b)
+    e.value:SetValue(1 - e.wheel:GetValue())
     e.slider:SetValue(p) -- software: the handler ignores it
+    e.syncing = false
   end
-  if e.editFocused and syncInputs then e.edit:SetText(tostring(p)) end
+  if not e.editFocused then e.edit:SetText(tostring(p)) end -- live while the slider moves; typed text is left alone
+  paintGradients(b.r, b.g, b.b, b.a)
+end
+
+---Live colour from the wheel (OnColorSelected): applies at once, nothing to confirm.
+---@type fun(cr: number, cg: number, cb: number)
+l.setColour = function(cr, cg, cb)
+  local e = l.editor
+  local b = e and l.findBlock(e.blockId)
+  if not b or e.syncing then return end
+  b.r, b.g, b.b = cr, cg, cb
+  l.applyBlock(b)
+  l.refreshEditor(b, false)
 end
 
 ---@type fun(value: number)  -- slider, 0..100, live
@@ -1049,22 +1089,23 @@ l.closeEditor = function()
   if l.editor then l.editor.root:SetHidden(true) end
 end
 
+---Hide the editor unless a slider drag / the numeric box holds it, and only once the mouse is
+---really outside the box (the box's OnMouseExit also fires when the mouse moves onto a child).
 ---@type fun()
-l.openPicker = function()
+l.editorHoverCheck = function()
   local e = l.editor
-  local b = e and l.findBlock(e.blockId)
-  if not b then return end
-  local r0, g0, b0, a0 = b.r, b.g, b.b, b.a
-  e.root:SetHidden(true) -- the picker has its own window; keep ours out of its way
-  COLOR_PICKER:Show(function(r, g, bb, a)
-    local blk = l.findBlock(e.blockId) -- cancel calls back with the initial values: a no-op change
-    if blk then
-      blk.r, blk.g, blk.b, blk.a = r, g, bb, a
-      l.applyBlock(blk)
-      l.refreshEditor(blk, true)
-    end
-    if l.findBlock(e.blockId) then e.root:SetHidden(false) end
-  end, r0, g0, b0, a0)
+  if not e or e.root:IsHidden() or e.hold > 0 then return end
+  local mx, my = GetUIMousePosition()
+  if mouseInRect(e.box, mx, my) then return end
+  l.closeEditor()
+end
+
+---@type fun(delta: number)
+l.editorHold = function(delta)
+  local e = l.editor
+  if not e then return end
+  e.hold = math.max(0, e.hold + delta)
+  if delta < 0 then l.editorHoverCheck() end
 end
 
 --========================================

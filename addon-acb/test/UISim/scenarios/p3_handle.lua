@@ -134,7 +134,7 @@ H.test("tool buttons: gear (34) / plus (28) / X (28) along the handle's top edge
   H.fire(del:GetName(), "OnMouseExit"); H.expect.falsy(H.tooltip(), "cleared on exit")
   H.fire(clone:GetName(), "OnMouseEnter"); H.expect.truthy(H.tooltip():find("Clone this block", 1, true), "plus tooltip")
   H.fire(clone:GetName(), "OnMouseExit")
-  H.fire(edit:GetName(), "OnMouseEnter"); H.expect.eq(H.tooltip(), "Edit colour and opacity", "gear tooltip")
+  H.fire(edit:GetName(), "OnMouseEnter"); H.expect.eq(H.tooltip(), "Edit colour and opacity (double-clicking the block does the same)", "gear tooltip mentions the double-click (owner)")
   H.fire(edit:GetName(), "OnMouseExit"); H.expect.falsy(H.tooltip(), "cleared")
   -- the editor entry (P4 opens the window; P3 records the target)
   H.expect.falsy(H.handlers(Z("Pan")).OnDoubleClick, "no OnDoubleClick (the ZOS XML name is OnMouseDoubleClick)")

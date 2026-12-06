@@ -247,14 +247,54 @@ end
 function Control:GetThumbTextureControl() return self.thumb end
 function Control:SetTextureRotation() end
 function Control:SetCenterTexture(file) self.centerTexture = file end
+function Control:SetGradientColors(o, ...) self.gradientColors = { orientation = o, ... } end
+-- ColorSelect: HSV model. The wheel holds hue/saturation (SetColorAsRGB at the current value), the
+-- value axis is SetValue; OnColorSelected fires for USER selections only (software sets are silent).
+local function rgb2hsv(r, g, b)
+  local mx, mn = math.max(r, g, b), math.min(r, g, b)
+  local h = 0
+  if mx > mn then
+    local d = mx - mn
+    if mx == r then h = ((g - b) / d) % 6 elseif mx == g then h = (b - r) / d + 2 else h = (r - g) / d + 4 end
+    h = h / 6
+  end
+  return h, mx == 0 and 0 or (mx - mn) / mx, mx
+end
+local function hsv2rgb(h, s, v)
+  local i = math.floor(h * 6) % 6
+  local f = h * 6 - i
+  local p, q, t = v * (1 - s), v * (1 - f * s), v * (1 - (1 - f) * s)
+  local c = { { v, t, p }, { q, v, p }, { p, v, t }, { p, q, v }, { t, p, v }, { v, p, q } }
+  return unpack(c[i + 1])
+end
+function Control:SetColorAsRGB(r, g, b)
+  local h, s, v = rgb2hsv(r, g, b)
+  self.hsv = { h = h, s = s, v = v }
+end
+function Control:GetValue()
+  if self.ctype == CT_COLORSELECT then return self.hsv and self.hsv.v or 1 end
+  return self.value -- slider
+end
+function Control:SetValue(v)
+  if self.ctype == CT_COLORSELECT then
+    if not self.hsv then self.hsv = { h = 0, s = 0, v = v } else self.hsv.v = v end
+    self:Fire("OnColorSelected", self:GetColorAsRGB()) -- as the engine does (ZOS's picker relies on it)
+    return
+  end
+  self.value = v -- slider, software
+  if self.handlers.OnValueChanged then self.handlers.OnValueChanged(self, v, EVENT_REASON_SOFTWARE) end
+end
+function Control:GetColorAsRGB() local h = self.hsv or { h = 0, s = 0, v = 1 }; return hsv2rgb(h.h, h.s, h.v) end
+function Control:GetFullValuedColorAsRGB() local h = self.hsv or { h = 0, s = 0, v = 1 }; return hsv2rgb(h.h, h.s, 1) end
+function Control:SetColorWheelThumbTextureControl(t) self.wheelThumb = t end
+function Control:SelectWheelAt(h, s) -- the user drags the pip: the engine fires OnColorSelected
+  self.hsv = self.hsv or { v = 1 }
+  self.hsv.h, self.hsv.s = h, s
+  self:Fire("OnColorSelected", self:GetColorAsRGB())
+end
 function Control:SetMinMax(lo, hi) self.min, self.max = lo, hi end
 function Control:SetOrientation(o) self.orientation = o end
 function Control:SetValueStep(step) self.step = step end
-function Control:SetValue(v)
-  self.value = v
-  if self.handlers.OnValueChanged then self.handlers.OnValueChanged(self, v, EVENT_REASON_SOFTWARE) end
-end
-function Control:GetValue() return self.value end
 function Control:SetMaxInputChars(n) self.maxInputChars = n end
 function Control:LoseFocus() self.focused = false end
 function Control:GetName() return self.name or "" end
