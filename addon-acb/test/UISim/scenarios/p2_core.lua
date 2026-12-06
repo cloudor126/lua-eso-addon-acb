@@ -237,7 +237,7 @@ H.test("startup line once; /acb and /acb help print the help block", function()
   H.expect.truthy(chat[n - 1]:find("ACBContainer is #1", 1, true), "debug: container index: " .. chat[n - 1])
   H.expect.truthy(chat[n]:find("#1 ACBContainer 0/0/0", 1, true), "debug: GuiRoot row: " .. chat[n])
   H.slash("/acb", "bogus")
-  H.expect.truthy(chat[12]:find("Unknown command: bogus", 1, true), "unknown command still shows the usage")
+  H.expect.truthy(chat[#chat]:find("Unknown command: bogus", 1, true), "unknown command still shows the usage")
 end)
 
 H.test("list lines carry a clickable [#id] link; clicking pulses that block; off-screen blocks are flagged", function()
