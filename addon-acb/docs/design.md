@@ -155,8 +155,8 @@ S5 首跑（owner）：`S5 armed` 有输出，enter/exit 全无——色块已�
   记起始鼠标与矩形，**仅在按住期间**给衬底挂 OnUpdate 按位移重算——pan = 整体平移，边/角 = 对边固定改尺寸，最小 10 px，
   至少 20 px 留在屏内；期间只改控件（临时 TOPLEFT 锚点 + 尺寸），不动数据；OnMouseUp → 撤 OnUpdate，`setRect`（重选参考点）
   + `applyBlock`，SV 即时写入（设计 4）；然后一次性判断鼠标：在按钮上→箭头，在子区上→该区光标，在衬底外→隐藏。
-- **工具按钮**：衬底的子控件，上沿右侧一排 24×24：**齿轮**（编辑）/ **X**（删除，最右）。齿轮用技能顾问的设置页签图标
-  `advisor_tabIcon_settings_{up,over,down}.dds`（ZOS `ZO_MenuBar_AddButton` 装的），X 用 ADR 验证过的 closebutton。**双击平移区（含色块）
+- **工具按钮**：衬底的子控件，上沿右侧一排 28×28：**齿轮**（编辑）/ **红叉**（删除，最右）。owner 在游戏里从 8 个 ZOS 三态图标中挑的（
+  `/script` 临时摆排）：删除 = `Buttons/decline_{up,over,down}`，编辑 = `SkillsAdvisor/advisor_tabIcon_settings_{up,over,down}`。**双击平移区（含色块）
   = 齿轮**：ZOS XML 元素 `<OnMouseDoubleClick>`（skills/market 用），Lua 里 `SetHandler("OnMouseDoubleClick", fn(self, button))`。
 - **编辑窗口（P4，owner 决定：颜色与透明度合并一处）**：准模态小窗，出现在色块右上角齿轮旁（上方优先，放不下则下方，
   出屏往左收），**不居中**——居中会盖住色块，滑条的实时预览就看不见。内容：色板（点击 → `COLOR_PICKER:Show`，确认时生效）+

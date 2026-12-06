@@ -343,7 +343,7 @@ l.CFG = {
   corner = 24,      -- corner resize squares (px): the band's corner plus the move ring's corner
   minSize = 10,     -- design 2
   keepVisible = 20, -- at least this much of the block stays on screen while dragging
-  button = 24,      -- tool button size
+  button = 28,      -- tool button size (owner picked the icons at this size)
   buttonGap = 4,    -- between buttons and the handle's top-right corner
 }
 
@@ -623,13 +623,13 @@ l.createZones = function(handle)
   strips("Band", 0, l.CFG.edge, 1) -- resize band, opaque
   strips("Ring", l.CFG.edge, l.CFG.edge, 0.35) -- move ring, semi-transparent, centre clear
   local size, gap = l.CFG.button, l.CFG.buttonGap
-  local widths = { delete = size, edit = 28 } -- the gear icon has more internal padding than the X
+  local widths = { delete = size, edit = size } -- one icon family (ZOS edit / edit_cancel): same size, aligned
   local rights = {} -- right offsets from the handle's right edge, delete rightmost
   local tops = {}
   local x = gap
   for _, name in ipairs({ "delete", "edit" }) do
     rights[name] = -x
-    tops[name] = gap - (widths[name] - size) / 2 -- larger buttons grow symmetrically: centres aligned
+    tops[name] = gap - (widths[name] - size) / 2
     x = x + widths[name] + gap
   end
   local function place(btn, name)
@@ -639,15 +639,15 @@ l.createZones = function(handle)
     btn:SetHandler("OnMouseEnter", l.onButtonEnter)
     btn:SetHandler("OnMouseExit", l.onButtonExit)
   end
-  -- delete: the close button texture (ADR-proven)
+  -- delete: the red X of ZOS's dialog buttons (decline, three states) - owner's pick #4
   local del = handle:CreateControl("$(parent)Delete", CT_BUTTON)
-  del:SetNormalTexture("/esoui/art/buttons/closebutton_up.dds")
-  del:SetPressedTexture("/esoui/art/buttons/closebutton_down.dds")
-  del:SetMouseOverTexture("/esoui/art/buttons/closebutton_up.dds")
+  del:SetNormalTexture("EsoUI/Art/Buttons/decline_up.dds")
+  del:SetPressedTexture("EsoUI/Art/Buttons/decline_down.dds")
+  del:SetMouseOverTexture("EsoUI/Art/Buttons/decline_over.dds")
   del:SetHandler("OnMouseUp", l.onButtonDelete)
   place(del, "delete")
-  -- edit (gear): the skills advisor's settings tab icon (zo_mainmenu/skills ZO_MenuBar_AddButton);
-  -- opens the colour + alpha editor (section 7). Double-clicking the move area does the same.
+  -- edit: the skills advisor's settings gear (three states) - owner's pick #5; opens the colour +
+  -- alpha editor (section 7). Double-clicking the move area does the same.
   local edit = handle:CreateControl("$(parent)Edit", CT_BUTTON)
   edit:SetNormalTexture("EsoUI/Art/SkillsAdvisor/advisor_tabIcon_settings_up.dds")
   edit:SetPressedTexture("EsoUI/Art/SkillsAdvisor/advisor_tabIcon_settings_down.dds")
