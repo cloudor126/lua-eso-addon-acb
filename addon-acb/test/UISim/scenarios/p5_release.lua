@@ -52,6 +52,30 @@ local function packKeys(rel)
   return keys
 end
 
+-- { key, value } pairs of a pack, either quote style (Lua 5.1: one pass per combination)
+local function packEntries(rel)
+  local src = read(rel)
+  local out, seen = {}, {}
+  for _, p in ipairs({ -- long brackets: no escape processing inside
+    [=[put%("([^"]*)",%s*"([^"]*)"%)]=], [=[put%('([^']*)',%s*'([^']*)'%)]=],
+    [=[put%("([^"]*)",%s*'([^']*)'%)]=], [=[put%('([^']*)',%s*"([^"]*)"%)]=],
+  }) do
+    for k, v in src:gmatch(p) do
+      if not seen[k] then
+        seen[k] = true
+        out[#out + 1] = { unescape(k), unescape(v) }
+      end
+    end
+  end
+  return out
+end
+
+local function specs(s) -- the format specifiers, in order: a translation must keep them
+  local t = {}
+  for d in s:gmatch("%%%a") do t[#t + 1] = d end
+  return table.concat(t, ",")
+end
+
 local BRITISH = { "colour", "centre", "behaviour", "favour", "grey", "initialise", "organise", "recognise", "licence", "defence", "catalogue" }
 
 H.test("i18n: every t() key has an en and a zh entry, packs hold no dead entries, HOW TO USE translates at runtime", function()
@@ -86,6 +110,39 @@ H.test("i18n: every t() key has an en and a zh entry, packs hold no dead entries
   H.expect.eq(#untranslated, 0, "zh does not translate: " .. table.concat(untranslated, " | "))
   local howto = ACB.text("HOW TO USE\n- /acb add (or the button below) puts a new block at the upper middle of the screen.\n- Hover a block: a ring appears. Drag the middle to move; drag the 12 px outer band or a corner to resize.\n- Buttons above the block: pencil = edit color and opacity (double-click does the same), + = clone, X = delete.\n- /acb list prints the blocks as clickable lines: click one to make that block pulse - the way to find a block that drifted off-screen.")
   H.expect.truthy(howto:find("使用方法", 1, true), "the panel's description translates (owner: it showed English)")
+end)
+
+H.test("other language packs: empty (English fallback) or complete - same keys, same format specifiers, every entry found at runtime", function()
+  local keys = codeKeys()
+  local codeSet = {}
+  for _, k in ipairs(keys) do codeSet[k] = true end
+  for _, lang in ipairs({ "de", "es", "fr", "ja", "pt", "ru" }) do
+    local rel = "i18n/" .. lang .. ".lua"
+    local entries = packEntries(rel)
+    H.expect.truthy(#entries == 0 or #entries == #keys, lang .. ": " .. #entries .. " entries for " .. #keys .. " keys (a pack is a stub or complete)")
+    if #entries > 0 then
+      local problems = {}
+      local packSet = {}
+      for _, e in ipairs(entries) do
+        packSet[e[1]] = true
+        if not codeSet[e[1]] then problems[#problems + 1] = "dead: " .. e[1] end
+        if specs(e[1]) ~= specs(e[2]) then problems[#problems + 1] = "specifiers: " .. e[1] end
+      end
+      for _, k in ipairs(keys) do
+        if not packSet[k] then problems[#problems + 1] = "missing: " .. k end
+      end
+      H.expect.eq(#problems, 0, lang .. " problems: " .. table.concat(problems, " | "))
+      -- runtime: load en, then the pack (the manifest's order); every key must resolve to the pack's value
+      H.reset()
+      local chunk = assert(loadstring(read(rel):gsub("@@ADDON_VERSION@@", "1.0"), "@" .. rel))
+      chunk()
+      local unresolved = {}
+      for _, e in ipairs(entries) do
+        if ACB.text(e[1]) ~= e[2] then unresolved[#unresolved + 1] = e[1] end
+      end
+      H.expect.eq(#unresolved, 0, lang .. " entries not found at runtime: " .. table.concat(unresolved, " | "))
+    end
+  end
 end)
 
 H.test("American English in everything the player can read (keys, en values, manifest, changelog)", function()

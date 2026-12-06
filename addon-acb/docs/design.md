@@ -242,6 +242,8 @@ S5 首跑（owner）：`S5 armed` 有输出，enter/exit 全无——色块已�
     Changelog 用仓库 `changelog`——**本机 curl 被 Cloudflare 挑战页拦下（`gradle updateChangelog` 无效且报成功）**，需在网页表单粘贴。
   - [x] esoui 描述已起草（功能、用法、命令、说明、致谢：ADR/CraftStore 的衬底想法、LAM、ZOS 贴图；AI 使用声明）。
   - [ ] 发布前游戏内最后一轮：删除 `ACBSV` 冷启动 → add / list / edit / delete → `/reloadui` 保留；设置面板说明为中文（HOW TO USE 修复后）。
+  - **v1.0.1（2025-12-06）**：owner 决定其余六种语言自己补齐：de/es/fr/ja/pt/ru 全量翻译（AI 起草，changelog 与 esoui 描述已注明"machine-assisted，欢迎指正"）。
+    场景新增"语言包要么为空要么完整"：键集与代码一致、格式占位符一致、运行时逐条能解析（42/42，LuaLS 0）。
 - **P5 打磨**：i18n（zh 全量）、游戏内观感一次性批量验证、changelog、esoui 描述（AI 使用声明）、发布。
 
 ## 验证纪律
