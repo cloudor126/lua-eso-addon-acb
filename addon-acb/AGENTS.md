@@ -45,6 +45,12 @@ gradle upload         # upload to esoui.com - refuses until ext.addonId in build
 `gradle.properties` lives at user level (`~/.gradle/gradle.properties`): `ESO_LIVE_ADDONS_DIR`,
 `ESO_PTS_ADDONS_DIR`, `com.esoui.apiToken`.
 
+MEASURED 2025-12-06: from this machine the esoui API (`api.esoui.com`, used by `addonInfo`,
+`updateChangelog`, `upload`) answers curl with Cloudflare's "Just a moment" challenge page, and the gradle
+task still reports SUCCESS - the request did NOT go through. Do not trust the exit code; check the log for
+`<!DOCTYPE html>` / `Just a moment`. Until that changes, the esoui page (description, changelog) is
+maintained through the website forms; the draft lives in `docs/esoui_description.txt`.
+
 ## Type check
 
 Headless LuaLS (reads `.luarc.json`: ESO API defs + esoui source). Run after every edit batch,

@@ -236,8 +236,11 @@ S5 首跑（owner）：`S5 armed` 有输出，enter/exit 全无——色块已�
   - [x] 玩家可读文本全部美式英语（代码键、en 值、清单、changelog）；无全局泄漏（顶层无非 local 赋值；二次加载不新增全局）；
     清单形状（DependsOn `>=43`、AddOnVersion 占位、加载顺序）与 changelog 形状（首行版本号）。
   - [x] `changelog` 1.0.0（仅 MEASURED/DOCUMENTED 条目）。
-  - [ ] esoui 页面：owner 建页 → 填 `build.gradle` 的 `ext.addonId` → `gradle distZip` 核对 zip 内容（仅插件目录）→ `gradle upload`。
-  - [ ] esoui 描述：功能、用法、致谢（拖拽衬底的想法来自 ADR/CraftStore；LAM 的控件配方；ZOS 贴图）、AI 使用声明——起草后 owner 过目。
+  - [x] esoui 页面已建：ID **5165**（`https://www.esoui.com/downloads/fileinfo.php?id=5165`），v1.0.0 的 zip 由 owner 手工上传，
+    `ext.addonId` 已填。`gradle distZip` 内容核对通过（仅插件目录，占位符已替换）。
+  - [ ] esoui 页面文字：Description 用 `docs/esoui_description.txt`（BBCode；esoui 无 `[hr]`/`[table]`），
+    Changelog 用仓库 `changelog`——**本机 curl 被 Cloudflare 挑战页拦下（`gradle updateChangelog` 无效且报成功）**，需在网页表单粘贴。
+  - [x] esoui 描述已起草（功能、用法、命令、说明、致谢：ADR/CraftStore 的衬底想法、LAM、ZOS 贴图；AI 使用声明）。
   - [ ] 发布前游戏内最后一轮：删除 `ACBSV` 冷启动 → add / list / edit / delete → `/reloadui` 保留；设置面板说明为中文（HOW TO USE 修复后）。
 - **P5 打磨**：i18n（zh 全量）、游戏内观感一次性批量验证、changelog、esoui 描述（AI 使用声明）、发布。
 

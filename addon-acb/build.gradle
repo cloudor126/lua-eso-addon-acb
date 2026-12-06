@@ -4,7 +4,7 @@ plugins{
 
 ext.addonName = "AddCustomBackdrops"
 // esoui.com addon id - 0 until the addon page exists (create the page, then paste the id here)
-ext.addonId = 0
+ext.addonId = 5165
 ext.addonCompatible = "12.1.0,12.2.0"
 ext.esoApiToken = project.property('com.esoui.apiToken')
 ext.esoPtsDir = project.property('ESO_PTS_ADDONS_DIR')
