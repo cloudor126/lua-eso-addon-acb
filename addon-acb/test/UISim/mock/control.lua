@@ -240,7 +240,13 @@ end
 function Control:CreateControl(name, ctype) return new(name, self, ctype) end
 -- no Control:CreateControlFromVirtual: in the engine it exists on WindowManager only (defs)
 -- slider (esoui/LAM usage); SetValue is software and tells the handler why
-function Control:SetThumbTexture(...) self.thumbTexture = { ... } end
+function Control:SetThumbTexture(...)
+  self.thumbTexture = { ... }
+  if not self.thumb then self.thumb = new(nil, self, CT_TEXTURE) end
+end
+function Control:GetThumbTextureControl() return self.thumb end
+function Control:SetTextureRotation() end
+function Control:SetCenterTexture(file) self.centerTexture = file end
 function Control:SetMinMax(lo, hi) self.min, self.max = lo, hi end
 function Control:SetValueStep(step) self.step = step end
 function Control:SetValue(v)

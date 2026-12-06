@@ -777,17 +777,22 @@ m.editorTarget = function() return l.editorTarget end -- section 7 opens the win
 --========================================
 --        7. editors: the colour + opacity window
 --========================================
--- Quasi-modal, opened by the gear button or a double-click on the move area. It appears next to the
--- block (above its top-right corner; below when there is no room; pulled inside the screen) - never
--- centred, so the live preview stays visible. A full-screen catcher closes it on any click outside;
--- Esc is not ours (it opens the game menu) - owner agreed. Colour: a swatch that opens COLOR_PICKER
--- (MEASURED S3: it calls back once on confirm, with the initial values on cancel); the editor hides
--- while the picker is up and returns afterwards. Opacity: our own slider, live while dragging
--- (LAM's slider only calls back on release) plus a numeric box; 0% is allowed (owner) - /acb list
--- still finds invisible blocks. Closed when its block is deleted or the hud scene hides.
+-- Auto-hiding (owner): shown by the gear button or a double-click on the move area, hidden as soon as
+-- the mouse leaves it - no close button, no click-outside catcher (the first version closed on any
+-- release that happened to land on its full-screen catcher: the second click of a double-click, a
+-- slider drag released slightly outside...). Locks: no hiding while a slider drag is held or the
+-- numeric box has focus. It appears next to the block (above its top-right corner; below when there
+-- is no room; kept inside the screen) - never centred, so the live preview stays visible. Esc is not
+-- ours (owner agreed). Colour: a swatch that opens COLOR_PICKER (MEASURED S3: it calls back once on
+-- confirm, with the initial values on cancel); the editor hides while the picker is up. Opacity: our
+-- own slider, live while dragging, plus a numeric box; 0% is allowed (owner). Closed when its block
+-- is deleted or the hud scene hides.
+-- Look = ZOS's own dialog pieces (zo_dialog.xml / zo_colorpicker_keyboard.xml / windowtemplates.xml):
+-- ZO_DefaultBackdrop (Tooltips/UI-Border.dds edge + UI-TooltipCenter.dds centre), title ZoFontWinH2
+-- centred over a horizontalDivider.dds, labels ZoFontWinH4 in INTERFACE_TEXT_COLOR_SELECTED, the
+-- colour picker's swatch frame, slider frame and pip.
 local EDIT = "ACBEdit"
-local EDIT_W, EDIT_H = 300, 124
-l.editor = nil
+local EDIT_W, EDIT_H = 420, 224
 
 local function hexOf(b)
   local function px(v) return math.floor(v * 255 + 0.5) end
@@ -797,69 +802,106 @@ local function pctOf(a) return math.floor(a * 100 + 0.5) end
 
 ---@type fun(): table
 local function buildEditor()
+  local r, g, b, a = GetInterfaceColor(INTERFACE_COLOR_TYPE_TEXT_COLORS, INTERFACE_TEXT_COLOR_SELECTED)
   local root = WINDOW_MANAGER:CreateTopLevelWindow(EDIT)
-  root:SetAnchor(TOPLEFT, GuiRoot, TOPLEFT, 0, 0)
-  root:SetAnchor(BOTTOMRIGHT, GuiRoot, BOTTOMRIGHT, 0, 0)
-  root:SetMouseEnabled(true)
+  root:SetDimensions(EDIT_W, EDIT_H)
   root:SetDrawLayer(DL_CONTROLS) -- above the HUD and the chat; the colour picker (its own window) replaces it
   root:SetDrawTier(DT_HIGH)
   root:SetDrawLevel(0)
   root:SetHidden(true)
-  root:SetHandler("OnMouseUp", function(_, button) if button == 1 then l.closeEditor() end end)
-  local box = root:CreateControl("$(parent)Box", CT_BACKDROP)
-  box:SetDimensions(EDIT_W, EDIT_H)
-  box:SetCenterColor(0.06, 0.06, 0.06, 0.96)
-  box:SetEdgeColor(0.85, 0.9, 1, 0.9)
-  box:SetMouseEnabled(true) -- swallows clicks inside the box
-  local function label(name, x, y, w)
+  local box = root:CreateControl("$(parent)Box", CT_BACKDROP) -- ZO_DefaultBackdrop
+  box:SetAnchor(TOPLEFT, root, TOPLEFT, 0, 0)
+  box:SetAnchor(BOTTOMRIGHT, root, BOTTOMRIGHT, 0, 0)
+  box:SetEdgeTexture("EsoUI/Art/Tooltips/UI-Border.dds", 128, 16, 16)
+  box:SetCenterTexture("EsoUI/Art/Tooltips/UI-TooltipCenter.dds")
+  box:SetMouseEnabled(true)
+  box:SetHandler("OnMouseExit", function() l.editorHoverCheck() end)
+  local function label(name, x, y, w, font)
     local c = box:CreateControl("$(parent)" .. name, CT_LABEL)
-    c:SetFont("$(MEDIUM_FONT)|$(KB_14)|soft-shadow-thin")
-    c:SetColor(1, 1, 1, 1)
+    c:SetFont(font or "ZoFontWinH4")
+    c:SetColor(r, g, b, a)
     c:SetAnchor(TOPLEFT, box, TOPLEFT, x, y)
-    c:SetDimensions(w, 20)
+    c:SetDimensions(w or 100, 22)
     return c
   end
-  local title = label("Title", 12, 8, 220)
-  title:SetFont("$(BOLD_FONT)|$(KB_18)|soft-shadow-thin")
-  local close = box:CreateControl("$(parent)Close", CT_BUTTON)
-  close:SetNormalTexture("EsoUI/Art/Buttons/edit_cancel_up.dds")
-  close:SetPressedTexture("EsoUI/Art/Buttons/edit_cancel_down.dds")
-  close:SetMouseOverTexture("EsoUI/Art/Buttons/edit_cancel_over.dds")
-  close:SetDimensions(24, 24)
-  close:SetAnchor(TOPRIGHT, box, TOPRIGHT, -6, -6)
-  close:SetMouseEnabled(true)
-  close:SetHandler("OnMouseUp", function(_, button, upInside) if button == 1 and upInside then l.closeEditor() end end)
-  label("ColourLabel", 12, 44, 60)
+  local title = label("Title", 30, 14, EDIT_W - 60, "ZoFontWinH2") -- ZO_DialogTitle: centred, 15 px down
+  title:SetAnchor(TOPLEFT, box, TOPLEFT, 30, 15)
+  title:SetHorizontalAlignment(TEXT_ALIGN_CENTER)
+  local divider = box:CreateControl("$(parent)Divider", CT_TEXTURE)
+  divider:SetTexture("EsoUI/Art/Miscellaneous/horizontalDivider.dds")
+  divider:SetDimensions(EDIT_W - 60, 8)
+  divider:SetAnchor(TOPLEFT, box, TOPLEFT, 30, 52)
+  -- colour row: the picker's swatch (64x64 frame, colour fill inside) + hex text
+  label("ColourLabel", 30, 80, 80)
   local swatch = box:CreateControl("$(parent)Swatch", CT_BACKDROP)
-  swatch:SetDimensions(48, 22)
-  swatch:SetAnchor(TOPLEFT, box, TOPLEFT, 76, 42)
-  swatch:SetEdgeColor(1, 1, 1, 0.9)
+  swatch:SetDimensions(58, 56)
+  swatch:SetAnchor(TOPLEFT, box, TOPLEFT, 124, 74)
+  swatch:SetEdgeColor(0, 0, 0, 0)
   swatch:SetMouseEnabled(true)
   swatch:SetHandler("OnMouseUp", function(_, button, upInside) if button == 1 and upInside then l.openPicker() end end)
-  local hex = label("Hex", 132, 44, 90)
-  label("AlphaLabel", 12, 78, 60)
-  local slider = box:CreateControl("$(parent)AlphaSlider", CT_SLIDER) -- LAM's recipe (controls/slider.lua)
-  slider:SetDimensions(120, 16)
-  slider:SetAnchor(TOPLEFT, box, TOPLEFT, 76, 76)
-  slider:SetThumbTexture("EsoUI/Art/Miscellaneous/scrollbox_elevator.dds", "EsoUI/Art/Miscellaneous/scrollbox_elevator_disabled.dds", nil, 8, 16)
+  local frame = box:CreateControl("$(parent)SwatchFrame", CT_TEXTURE)
+  frame:SetTexture("EsoUI/Art/Miscellaneous/colorPicker_swatchFrame.dds")
+  frame:SetDimensions(64, 64)
+  frame:SetAnchor(CENTER, swatch, CENTER, 0, 0)
+  frame:SetMouseEnabled(false)
+  local hex = label("Hex", 206, 96, 120)
+  -- opacity row: the picker's horizontal slider (frame texture + rotated pip), value label, numeric box
+  label("AlphaLabel", 30, 160, 80)
+  local sliderBg = box:CreateControl("$(parent)AlphaSliderBg", CT_TEXTURE)
+  sliderBg:SetTexture("EsoUI/Art/Miscellaneous/colorPicker_sliderFrame.dds")
+  sliderBg:SetTextureCoords(0, 0.6875, 0, 1)
+  sliderBg:SetDimensions(200, 22)
+  sliderBg:SetAnchor(TOPLEFT, box, TOPLEFT, 124, 158)
+  sliderBg:SetMouseEnabled(false)
+  local slider = box:CreateControl("$(parent)AlphaSlider", CT_SLIDER)
+  slider:SetDimensions(200, 22)
+  slider:SetAnchor(TOPLEFT, box, TOPLEFT, 124, 158)
+  slider:SetThumbTexture("EsoUI/Art/Miscellaneous/colorPicker_slider_vertical.dds", nil, nil, 32, 16)
+  slider:GetThumbTextureControl():SetTextureRotation(ZO_HALF_PI) -- the picker's pip is vertical art
   slider:SetMinMax(0, 100)
   slider:SetValueStep(1)
+  slider:SetMouseEnabled(true)
   slider:SetHandler("OnValueChanged", function(_, value, reason)
     if reason == EVENT_REASON_SOFTWARE then return end
     l.setAlpha(value)
   end)
-  local valueLabel = label("AlphaValue", 200, 78, 40)
-  -- CreateControlFromVirtual exists on WindowManager only (defs _widgets.lua:3068), not on Control
+  slider:SetHandler("OnMouseDown", function() l.editorHold(1) end)
+  slider:SetHandler("OnSliderReleased", function() l.editorHold(-1) end)
+  local valueLabel = label("AlphaValue", 334, 160, 60)
+  -- numeric box (LAM's recipe; CreateControlFromVirtual exists on WindowManager only)
   local valueBg = WINDOW_MANAGER:CreateControlFromVirtual("$(parent)AlphaValueBG", box, "ZO_EditBackdrop")
-  valueBg:SetDimensions(48, 22)
-  valueBg:SetAnchor(TOPLEFT, box, TOPLEFT, 242, 74)
+  valueBg:SetDimensions(56, 24)
+  valueBg:SetAnchor(TOPLEFT, box, TOPLEFT, 124, 186)
   local edit = WINDOW_MANAGER:CreateControlFromVirtual("$(parent)AlphaValueBox", valueBg, "ZO_DefaultEditForBackdrop")
   edit:SetMaxInputChars(3)
-  edit:SetHandler("OnEnter", function(self) l.setAlphaFromText(self:GetText()) end)
-  edit:SetHandler("OnFocusLost", function(self) l.setAlphaFromText(self:GetText()) end)
+  edit:SetHandler("OnFocusGained", function() l.editorHold(1) end)
+  edit:SetHandler("OnFocusLost", function() l.editorHold(-1) end)
+  edit:SetHandler("OnEnter", function(self)
+    l.setAlphaFromText(self:GetText())
+    self:LoseFocus()
+  end)
   l.editor = { root = root, box = box, title = title, swatch = swatch, hex = hex, slider = slider,
-    valueLabel = valueLabel, edit = edit, blockId = nil }
+    valueLabel = valueLabel, edit = edit, hold = 0, blockId = nil }
   return l.editor
+end
+
+---Hide the editor unless a slider drag / the numeric box holds it, and only once the mouse is
+---really outside the box (the box's OnMouseExit also fires when the mouse moves onto a child).
+---@type fun()
+l.editorHoverCheck = function()
+  local e = l.editor
+  if not e or e.root:IsHidden() or e.hold > 0 then return end
+  local mx, my = GetUIMousePosition()
+  if mouseInRect(e.box, mx, my) then return end
+  l.closeEditor()
+end
+
+---@type fun(delta: number)
+l.editorHold = function(delta)
+  local e = l.editor
+  if not e then return end
+  e.hold = math.max(0, e.hold + delta)
+  if delta < 0 then l.editorHoverCheck() end
 end
 
 ---Reflect the block in the editor (slider/edit box re-set only when `syncInputs`).
@@ -916,8 +958,9 @@ l.openEditor = function(id)
   if y < 8 then y = bt + l.CFG.margin + 4 end -- no room above: below
   if x < 8 then x = 8 elseif x + EDIT_W > rootW - 8 then x = rootW - 8 - EDIT_W end
   if y + EDIT_H > rootH - 8 then y = rootH - 8 - EDIT_H end
-  e.box:ClearAnchors()
-  e.box:SetAnchor(TOPLEFT, GuiRoot, TOPLEFT, x, y)
+  e.root:ClearAnchors()
+  e.root:SetAnchor(TOPLEFT, GuiRoot, TOPLEFT, x, y)
+  e.hold = 0
   e.root:SetHidden(false)
 end
 m.openEditor = l.openEditor
