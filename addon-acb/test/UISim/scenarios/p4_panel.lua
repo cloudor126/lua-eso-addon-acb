@@ -11,10 +11,10 @@ H.test("LAM panel: registered under the addon name with a how-to text and two bu
   H.expect.truthy(howto.text:find("double-click", 1, true), "mentions the double-click")
   H.expect.truthy(howto.text:find("/acb list", 1, true), "mentions /acb list")
   H.expect.eq(H.sv().blocks and #H.sv().blocks, 0)
-  H.menuSet(H.menu("New block"))
+  H.menu("New block").func(); H.tick(1)
   H.expect.eq(#H.sv().blocks, 1, "the button adds a block")
   H.expect.truthy(H.chat()[#H.chat()]:find("Block added #1", 1, true), "with the usual reply")
-  H.menuSet(H.menu("List blocks in chat"))
+  H.menu("List blocks in chat").func(); H.tick(1)
   H.expect.truthy(H.chat()[#H.chat()]:find("|H0:ACB:1|h", 1, true), "the list button prints the clickable lines")
   -- no list widgets, no colour pickers: the world is the editor
   local kinds = {}
