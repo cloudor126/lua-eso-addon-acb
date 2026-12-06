@@ -46,6 +46,10 @@ local function new(name, parent, ctype)
   if parent then
     table.insert(parent.children, c)
   end
+  if parent == M.GuiRoot then
+    M.topSeq = (M.topSeq or 0) + 1
+    c.seq = M.topSeq -- creation position among GuiRoot children
+  end
   if name and name ~= "" then
     M.registry[name] = c
   end
@@ -256,7 +260,26 @@ end
 -- handlers/misc ------------------------------------------------------------
 function Control:SetHandler(name, fn) self.handlers[name] = fn end
 function Control:GetHandler(name) return self.handlers[name] end
-function Control:Fire(name, ...) if self.handlers[name] then self.handlers[name](self, ...) end end
+-- MEASURED 2026-12-06 in-game: GuiRoot puts a top-level window back at its CREATION position as soon
+-- as it is clicked (hover and SetDraw* change nothing). Modelled here on OnMouseDown/OnMouseUp.
+function M.normalizeTop(top)
+  local g = M.GuiRoot
+  for i, c in ipairs(g.children) do if c == top then table.remove(g.children, i) break end end
+  local pos = #g.children + 1
+  for i, c in ipairs(g.children) do
+    if (c.seq or 0) > (top.seq or 0) then pos = i break end
+  end
+  table.insert(g.children, pos, top)
+  bump()
+end
+function Control:Fire(name, ...)
+  if name == "OnMouseDown" or name == "OnMouseUp" then
+    local c, p = self, self.parent
+    while p and p.parent do c, p = p.parent, p.parent end
+    if p == M.GuiRoot then M.normalizeTop(c) end
+  end
+  if self.handlers[name] then self.handlers[name](self, ...) end
+end
 function Control:SetMouseEnabled(b) self.mouseEnabled = b end
 function Control:IsMouseEnabled() return self.mouseEnabled end
 function Control:SetMovable(b) self.movable = b end

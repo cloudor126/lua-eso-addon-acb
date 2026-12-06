@@ -295,6 +295,34 @@ H.test("drag pan: follows the mouse frame by frame (OnUpdate only while held) wi
   H.expect.eq(H.anchor(CONT .. "Block1").point, LEFT, "re-anchored with the combined point")
   H.expect.eq(H.cursor(), MOUSE_CURSOR_PAN, "released over the move area: the cursor is the pan cursor")
   H.tick(1); l, t, r, bt = rect(CONT .. "Block1"); H.expect.eq(l, 250, "stable after release"); H.expect.eq(t, 250)
+  H.expect.eq(GuiRoot:GetChild(1):GetName(), CONT, "a click drops the container to its creation position; our mouse-up puts it back first")
+end)
+
+H.test("stacking: a click drops the container to its creation position (engine rule); our mouse-up and every hud show put it back first", function()
+  H.reset()
+  H.slash("/acb", "add")
+  local first = function() return GuiRoot:GetChild(1):GetName() end
+  H.expect.eq(first(), CONT, "first after load")
+  -- a click on a part of our container that has no handler of its own: the engine's normalisation shows
+  H.fire(H1 .. "BandTop", "OnMouseUp", 1)
+  H.expect.ne(first(), CONT, "engine rule: the clicked top-level window drops back to its creation position")
+  -- our own click path: the zone mouse-up restores the position
+  H.fire(Z("Pan"), "OnMouseDown", 1)
+  H.expect.ne(first(), CONT, "down alone leaves it displaced (restored on up, not per frame)")
+  H.fire(Z("Pan"), "OnMouseUp", 1)
+  H.expect.eq(first(), CONT, "zone mouse-up: back first")
+  -- anything else that displaced it is fixed on the next hud show
+  H.fire(H1 .. "BandTop", "OnMouseUp", 1)
+  H.expect.ne(first(), CONT, "displaced again")
+  H.showScene("inventory"); H.showScene("hud")
+  H.expect.eq(first(), CONT, "hud show: back first")
+  -- buttons too
+  H.fire(H1 .. "Delete", "OnMouseUp", 1, false) -- release outside: no action, but the engine normalised on the down... fire a down first
+  H.fire(H1 .. "Delete", "OnMouseDown", 1)
+  H.expect.ne(first(), CONT, "displaced by the click")
+  H.fire(H1 .. "Clone", "OnMouseUp", 1, true)
+  H.expect.eq(first(), CONT, "button click: back first (the clone was made too)")
+  H.expect.eq(#H.sv().blocks, 2, "clone happened")
 end)
 
 H.test("drag out and release outside: shown throughout, committed, then hidden and reset; exit during the drag is ignored", function()

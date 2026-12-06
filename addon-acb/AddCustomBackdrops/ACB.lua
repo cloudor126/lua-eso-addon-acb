@@ -322,6 +322,19 @@ local function createContainer()
   l.container = c
 end
 
+---Put the container back in front of every other GuiRoot child. MEASURED 2026-12-06: GuiRoot drops a
+---top-level window back to its creation position as soon as it is CLICKED (hover and SetDraw* do
+---nothing; after the first click on a block the container was #58 again, behind LUI's 0/0/0 frames).
+---Our own clicks are the only known trigger, so the position is re-asserted right after them (zone
+---mouse-up, button clicks) and once per hud show - never per frame.
+---@type fun()
+l.ensureFirst = function()
+  local first = GuiRoot:GetChild(1)
+  if first ~= l.container and first then
+    GuiRoot:InsertChildBefore(l.container, first)
+  end
+end
+
 ---1-based index of the container among GuiRoot's named children (diagnostics).
 ---@type fun(): number
 l.containerIndex = function()
@@ -340,6 +353,11 @@ end
 ---@type fun()
 local function registerSceneGating()
   local fragment = ZO_SimpleSceneFragment:New(l.container)
+  local show = fragment.Show
+  fragment.Show = function(self)
+    show(self)
+    if l.ensureFirst then l.ensureFirst() end -- other addons may have reordered GuiRoot meanwhile
+  end
   for name in pairs(l.SCENES) do
     local scene = SCENE_MANAGER:GetScene(name)
     if scene then scene:AddFragment(fragment) end -- explicit guard: a scene may be absent in a client state
@@ -577,6 +595,7 @@ end
 l.onZoneUp = function(self, button)
   if button ~= 1 then return end
   l.endDrag()
+  l.ensureFirst() -- the click moved the container back (see ensureFirst)
 end
 
 ---@type fun(handle: any, mx: number, my: number): boolean
@@ -611,6 +630,7 @@ end
 ---@type fun(self: any, button: number, upInside: boolean)
 l.onButtonClone = function(self, button, upInside)
   if button ~= 1 or not upInside then return end
+  l.ensureFirst()
   l.cloneBlock(self:GetParent():GetParent().blockId) -- section 8
 end
 
@@ -727,11 +747,13 @@ end
 l.onButtonDelete = function(self, button, upInside)
   if button ~= 1 or not upInside then return end
   l.deleteBlockById(self:GetParent():GetParent().blockId) -- section 8
+  l.ensureFirst()
 end
 
 ---@type fun(self: any, button: number, upInside: boolean)
 l.onButtonEdit = function(self, button, upInside)
   if button ~= 1 or not upInside then return end
+  l.ensureFirst()
   l.openEditor(self:GetParent():GetParent().blockId)
 end
 

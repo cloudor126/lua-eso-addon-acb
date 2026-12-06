@@ -113,6 +113,11 @@ mirrors the engine (MEASURED): 1-based, and it never returns a nil-named child.
   0/0/0 still rendered ABOVE another addon's 0/0/0 frames - an unset control renders at its
   parent's effective triple; `GetDraw*` reports 0 for "unset". S1 passed only because the chat
   window sits higher (1/1/30). The simulator's CT_CONTROL defaults to layer 1 for the same reason.
+- GuiRoot child order: the engine puts a top-level window back at its CREATION position as soon as
+  the window is CLICKED (hover and SetDraw* do nothing - MEASURED 2026-12-06: #1 after load, #58 after
+  the first click on a block). `InsertChildBefore` is therefore not a one-time placement: re-assert
+  it right after our own clicks (`l.ensureFirst()` in zone mouse-up / button clicks) and once per
+  hud show. The simulator models the rule (`mock/control.lua` M.normalizeTop).
 - Anchor semantics (MEASURED 2026-12-06, in-game probes): every `SetAnchor` constrains BOTH axes -
   explicitly on the axes its point names, implicitly CENTRED on the others (ZOS idiom:
   `thumb:SetAnchor(LEFT, color, LEFT, 4, 0)` is vertically centred). Two single-axis anchors on one
