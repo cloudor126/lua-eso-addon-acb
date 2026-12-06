@@ -35,7 +35,7 @@ H.test("editor: gear and double-click open it; title, swatch, hex, slider, value
   for _, h in ipairs({ "ACBEditBoxHint", "ACBEditBoxSwatchHint", "ACBEditBoxAlphaHint" }) do
     local hl, ht, hr, hb = H.rect(h)
     H.expect.truthy(hr <= wr - 30 + 0.01, h .. " right edge inside the window (owner: the first layout overflowed)")
-    H.expect.truthy(hb <= wb - 10, h .. " bottom inside the window")
+    H.expect.truthy(hb <= wb - 16, h .. " bottom clear of the frame (16 px insets)")
     H.expect.truthy(hl >= wl + 30, h .. " left margin")
   end
   H.expect.eq(H.ctrl("ACBEditBoxColourLabel"):GetText(), "Colour"); H.expect.eq(H.ctrl("ACBEditBoxAlphaLabel"):GetText(), "Opacity")
@@ -80,7 +80,7 @@ H.test("placement: above the block's top-right; below when there is no room abov
   H.fire(H1 .. "Edit", "OnMouseUp", 1, true)
   local l, t, r, btm = H.rect("ACBEditBox")
   H.expect.eq(r, 900, "right-aligned to the block's right"); H.expect.eq(btm, 400 - 24 - 4, "bottom 4 px above the handle")
-  H.expect.eq(l, 480, "420 wide"); H.expect.eq(t, 400 - 24 - 4 - 260)
+  H.expect.eq(l, 480, "420 wide"); H.expect.eq(t, 400 - 24 - 4 - 290)
   setup(600, 20, 900, 220)
   H.fire(H1 .. "Edit", "OnMouseUp", 1, true)
   l, t = H.rect("ACBEditBox"); H.expect.eq(t, 220 + 24 + 4, "no room above: below the handle")

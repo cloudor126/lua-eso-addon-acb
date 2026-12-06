@@ -27,7 +27,7 @@ put("Drag the window to move it; it hides when the mouse leaves", "Drag the wind
 put("Click the swatch to open the colour picker", "Click the swatch to open the colour picker")
 put("Colour", "Colour")
 put("Opacity", "Opacity")
-put("Drag the slider, or type 0-100 in the box and press Enter", "Drag the slider, or type 0-100 in the box and press Enter")
+put("Drag the slider, or type 0-100 + Enter", "Drag the slider, or type 0-100 + Enter")
 put('HOW TO USE\\n- /acb add (or the button below) puts a new block at the upper middle of the screen.\\n- Hover a block: a ring appears. Drag the middle to move; drag the 12 px outer band or a corner to resize.\\n- Buttons above the block: pencil = edit colour and opacity (double-click does the same), + = clone, X = delete.\\n- /acb list prints the blocks as clickable lines: click one to make that block pulse - the way to find a block that drifted off-screen.', 'HOW TO USE\\n- /acb add (or the button below) puts a new block at the upper middle of the screen.\\n- Hover a block: a ring appears. Drag the middle to move; drag the 12 px outer band or a corner to resize.\\n- Buttons above the block: pencil = edit colour and opacity (double-click does the same), + = clone, X = delete.\\n- /acb list prints the blocks as clickable lines: click one to make that block pulse - the way to find a block that drifted off-screen.')
 put('New block', 'New block')
 put('List blocks in chat', 'List blocks in chat')

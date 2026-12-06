@@ -792,7 +792,7 @@ m.editorTarget = function() return l.editorTarget end -- section 7 opens the win
 -- centred over a horizontalDivider.dds, labels ZoFontWinH4 in INTERFACE_TEXT_COLOR_SELECTED, the
 -- colour picker's swatch frame, slider frame and pip.
 local EDIT = "ACBEdit"
-local EDIT_W, EDIT_H = 420, 260
+local EDIT_W, EDIT_H = 420, 290
 
 local function hexOf(b)
   local function px(v) return math.floor(v * 255 + 0.5) end
@@ -829,7 +829,7 @@ local function buildEditor()
   end
   local function hint(name, x, y, text) -- small, dim, two lines at most, never past the right edge
     local c = label(name, x, y, EDIT_W - x - 30, "ZoFontGame", text)
-    c:SetDimensions(EDIT_W - x - 30, 34)
+    c:SetDimensions(EDIT_W - x - 30, 36) -- two lines of ZoFontGame, if a translation needs them
     c:SetWrapMode(TEXT_WRAP_MODE_WORD_WRAP)
     c:SetColor(0.7, 0.7, 0.7, 1)
     return c
@@ -885,7 +885,7 @@ local function buildEditor()
   local valueBg = WINDOW_MANAGER:CreateControlFromVirtual("$(parent)AlphaValueBG", box, "ZO_EditBackdrop")
   valueBg:SetDimensions(64, 24)
   valueBg:SetAnchor(TOPLEFT, box, TOPLEFT, 340, 178)
-  hint("AlphaHint", 124, 206, t("Drag the slider, or type 0-100 in the box and press Enter"))
+  hint("AlphaHint", 124, 210, t("Drag the slider, or type 0-100 + Enter"))
   local edit = WINDOW_MANAGER:CreateControlFromVirtual("$(parent)AlphaValueBox", valueBg, "ZO_DefaultEditForBackdrop")
   edit:SetMaxInputChars(3)
   edit:SetHandler("OnFocusGained", function() l.editorHold(1); if l.editor then l.editor.editFocused = true end end)
