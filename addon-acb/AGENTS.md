@@ -88,6 +88,9 @@ a scenario needs an engine feature it lacks (scenes, cursor position, dialogs...
   `for i = 1, control:GetNumChildren()`). 0 is never a valid index. A nil at index 1 means the child does
   not exist - check `GetNumChildren()` before theorising about the base, and never label such a guess
   MEASURED. (Burned: the S1 spike was written with `GetChild(0)`; the owner had to correct it twice.)
+  Name every child you must look up (or keep its Lua reference): a child made with `c:CreateControl(nil, ...)`
+  was visible but `GetChild(1)` returned nil in-game, while `c:CreateControl('_bd', ...)` was found at
+  index 1 (MEASURED 2026-12-06).
 - SavedVariables: a structure/version change resets user data - ship a migration routine or do
   not change it.
 - Release compliance (esoui.com): `## DependsOn` uses `>=` with the library's `## AddOnVersion`
