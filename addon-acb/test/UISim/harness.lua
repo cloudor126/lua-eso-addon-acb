@@ -96,6 +96,8 @@ function H.handlers(name)
   for k in pairs(c.handlers) do out[k] = true end
   return out
 end
+function H.tooltip() return InformationTooltip.text end
+function H.tooltipOwner() return InformationTooltip.owner end
 
 function H.tick(n)
   for _ = 1, (n or 1) do E.tick(100) end

@@ -301,6 +301,16 @@ function GetCurrentCharacterId() return 1 end
 function IsPlayerMoving() return false end
 function GetRaidBonusIconString() return "" end
 
+-- tooltips (esoui libraries/zo_templates/tooltip.lua); InformationTooltip is a named ZOS control
+InformationTooltip = { text = nil, hidden = true, lines = {} }
+function InformationTooltip:AddLine(text) self.lines[#self.lines + 1] = text; self.text = self.text or text end
+function InitializeTooltip(tooltip, owner, point, ox, oy, relPoint)
+  tooltip.lines, tooltip.text, tooltip.hidden, tooltip.owner = {}, nil, false, owner
+  tooltip.anchor = { point, ox, oy, relPoint }
+end
+function SetTooltipText(tooltip, text) tooltip.text = text end
+function ClearTooltip(tooltip) tooltip.hidden = true; tooltip.text = nil; tooltip.owner = nil end
+
 function ZO_PostHook(object, method, hook)
   local original = object[method]
   object[method] = function(...)

@@ -345,6 +345,7 @@ l.CFG = {
   keepVisible = 20, -- at least this much of the block stays on screen while dragging
   button = 28,      -- tool button size (owner picked the icons at this size)
   buttonGap = 4,    -- between buttons and the handle's top-right corner
+  cloneOffset = 50, -- a clone lands this far right and down from its source (owner)
 }
 
 local ZONE_CURSOR = {
@@ -550,15 +551,38 @@ end
 
 ---@type fun(handle: any, mx: number, my: number): boolean
 l.mouseOverButtons = function(h, mx, my)
-  return mouseInRect(h.btnDelete, mx, my) or mouseInRect(h.btnEdit, mx, my)
+  return mouseInRect(h.btnDelete, mx, my) or mouseInRect(h.btnClone, mx, my) or mouseInRect(h.btnEdit, mx, my)
 end
 
----Buttons own the default arrow; leaving a button is checked like leaving a zone (same parent).
+---Buttons own the default arrow and show a tooltip; leaving a button clears it and is checked
+---like leaving a zone (same parent).
 ---@type fun(self: any)
 l.onButtonEnter = function(self)
   WINDOW_MANAGER:SetMouseCursor(MOUSE_CURSOR_DO_NOT_CARE)
+  local id = self:GetParent():GetParent().blockId
+  local text
+  if self.tip == "delete" then
+    text = string.format(t("Delete block #%d"), id)
+  elseif self.tip == "clone" then
+    text = t("Clone this block: same colour and size, 50 px to its lower right")
+  else
+    text = t("Edit colour and opacity")
+  end
+  InitializeTooltip(InformationTooltip, self, TOPRIGHT, -10, 0, TOPLEFT) -- ZOS idiom: left of the owner
+  SetTooltipText(InformationTooltip, text)
 end
-l.onButtonExit = l.onZoneExit
+
+---@type fun(self: any)
+l.onButtonExit = function(self)
+  ClearTooltip(InformationTooltip)
+  l.onZoneExit(self)
+end
+
+---@type fun(self: any, button: number, upInside: boolean)
+l.onButtonClone = function(self, button, upInside)
+  if button ~= 1 or not upInside then return end
+  l.cloneBlock(self:GetParent():GetParent().blockId) -- section 8
+end
 
 -- Zone layout on the handle: each zone is a TOPLEFT..BOTTOMRIGHT fill pair; offsets name the sizes.
 local ZONE_RECTS = { -- { pointA, relPointA, offAx, offAy, pointB, relPointB, offBx, offBy }
@@ -626,12 +650,12 @@ l.createZones = function(handle)
   -- MEASURED 2026-12-06 (owner's screenshot, pixel-classified): at 28 px boxes the X art is ~17x19 with
   -- its centre on the box centre, the gear art ~18x16 with its centre 2.5 px LOW. So the gear gets a 34
   -- box (art height ~19 like the X) and is shifted up 3 px so the ART centres line up.
-  local widths = { delete = size, edit = 34 }
-  local artShiftY = { delete = 0, edit = -3 }
+  local widths = { delete = size, clone = size, edit = 34 }
+  local artShiftY = { delete = 0, clone = 0, edit = -3 }
   local rights = {} -- right offsets from the handle's right edge, delete rightmost
   local tops = {}
   local x = gap
-  for _, name in ipairs({ "delete", "edit" }) do
+  for _, name in ipairs({ "delete", "clone", "edit" }) do
     rights[name] = -x
     tops[name] = gap - (widths[name] - size) / 2 + artShiftY[name]
     x = x + widths[name] + gap
@@ -657,8 +681,18 @@ l.createZones = function(handle)
   edit:SetPressedTexture("EsoUI/Art/SkillsAdvisor/advisor_tabIcon_settings_down.dds")
   edit:SetMouseOverTexture("EsoUI/Art/SkillsAdvisor/advisor_tabIcon_settings_over.dds")
   edit:SetHandler("OnMouseUp", l.onButtonEdit)
+  edit.tip = "edit"
   place(edit, "edit")
-  handle.btnEdit, handle.btnDelete = edit, del
+  -- clone: ZOS's plus button (three states); a copy with the same colour/size 50 px to the lower right
+  local clone = handle:CreateControl("$(parent)Clone", CT_BUTTON)
+  clone:SetNormalTexture("EsoUI/Art/Buttons/plus_up.dds")
+  clone:SetPressedTexture("EsoUI/Art/Buttons/plus_down.dds")
+  clone:SetMouseOverTexture("EsoUI/Art/Buttons/plus_over.dds")
+  clone:SetHandler("OnMouseUp", l.onButtonClone)
+  clone.tip = "clone"
+  place(clone, "clone")
+  del.tip = "delete"
+  handle.btnEdit, handle.btnClone, handle.btnDelete = edit, clone, del
 end
 
 ---@type fun(self: any, button: number, upInside: boolean)
@@ -796,6 +830,40 @@ l.deleteBlockById = function(id)
   printLine(string.format(t("Block #%d deleted"), id))
   return true
 end
+
+---Clone by id (tool button): same colour and size, placed CFG.cloneOffset px right and down from the
+---source (overlapping is allowed), cascading further down-right while an existing block occupies the
+---exact target rect (owner: click five times, get a diagonal row), clamped to the screen, saved, shown.
+---@type fun(id: number): boolean
+l.cloneBlock = function(id)
+  local src = l.findBlock(id)
+  if not src then return false end
+  local b = l.newBlock()
+  b.w, b.h, b.r, b.g, b.b, b.a = src.w, src.h, src.r, src.g, src.b, src.a
+  local rootW, rootH = rootSize()
+  local lt, tp, rg, bt = l.rectOf(src, rootW, rootH)
+  local o = l.CFG.cloneOffset
+  local function sameRect(r, other)
+    local ol, ot, orr, ob = l.rectOf(other, rootW, rootH)
+    return math.abs(ol - r.l) < 0.5 and math.abs(ot - r.t) < 0.5 and math.abs(orr - r.r) < 0.5 and math.abs(ob - r.b) < 0.5
+  end
+  local r = { l = lt + o, t = tp + o, r = rg + o, b = bt + o }
+  for _ = 1, 200 do -- bounded: a screen can hold only so many steps
+    local occupied = false
+    for _, other in ipairs(l.blocks()) do
+      if other ~= src and sameRect(r, other) then occupied = true break end
+    end
+    if not occupied then break end
+    r = { l = r.l + o, t = r.t + o, r = r.r + o, b = r.b + o }
+  end
+  r = m.handle.clamp(r, rootW, rootH)
+  l.setRect(b, r.l, r.t, r.r, r.b, rootW, rootH)
+  l.blocks()[#l.blocks() + 1] = b
+  l.applyBlock(b)
+  printLine(string.format(t("Block #%d cloned as #%d"), id, b.id))
+  return true
+end
+m.cloneBlock = l.cloneBlock
 
 ---@type fun(args: string)
 l.onSlash = function(args)
