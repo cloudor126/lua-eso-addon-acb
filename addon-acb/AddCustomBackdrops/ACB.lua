@@ -2,7 +2,8 @@ local NAME = "AddCustomBackdrops"
 local GLOBAL = "ACB" -- the addon's global handle (language packs and other addons use it)
 local VERSION = "@@ADDON_VERSION@@"
 local AUTHOR = "Cloudor"
-local SV_NAME = "ACBSV"
+local SV_NAME = "AddCustomBackdrops_SV" -- esoui review: the FULL addon name + _SV (was ACBSV, migrated below)
+local SV_NAME_LEGACY = "ACBSV"
 local SV_VERSION = 1
 
 -- One-file addon. Sections below are in load order; the manifest loads the language packs
@@ -1294,8 +1295,6 @@ local function onLinkClicked(_, _, _, _, linkType, data)
   if b then l.pulse(b) end
   return true
 end
-LINK_HANDLER:RegisterCallback(LINK_HANDLER.LINK_CLICKED_EVENT, onLinkClicked)
-LINK_HANDLER:RegisterCallback(LINK_HANDLER.LINK_MOUSE_UP_EVENT, onLinkClicked)
 
 local function helpRow(cmd, text)
   printRow(white(string.format("%-18s", cmd)) .. "  " .. dim(text))
@@ -1495,7 +1494,13 @@ end
 ---Never change the structure without a branch here (AGENTS.md: a structure change resets user data).
 ---@type fun(sv: acb.sv)
 local function migrate(sv)
-  -- version 1: initial layout, nothing to migrate
+  -- version 1: initial layout. The SavedVariables NAME changed in 1.0.2 (esoui review: ACBSV was too
+  -- short): the engine loads the old table from the same file if it still defines it (INFERRED, not
+  -- verified in game) - copy its blocks once, when the new table is still empty.
+  local legacy = rawget(_G, SV_NAME_LEGACY)
+  if type(legacy) == "table" and type(legacy.blocks) == "table" and #sv.blocks == 0 and #legacy.blocks > 0 then
+    for i, b in ipairs(legacy.blocks) do sv.blocks[i] = b end
+  end
 end
 
 ---@type fun(event: number, name: string)
@@ -1504,6 +1509,10 @@ local function onLoaded(_, name)
     return
   end
   EVENT_MANAGER:UnregisterForEvent(NAME, EVENT_ADD_ON_LOADED)
+  -- esoui review: callbacks and slash commands are registered from ADD_ON_LOADED, not at file scope
+  LINK_HANDLER:RegisterCallback(LINK_HANDLER.LINK_CLICKED_EVENT, onLinkClicked)
+  LINK_HANDLER:RegisterCallback(LINK_HANDLER.LINK_MOUSE_UP_EVENT, onLinkClicked)
+  SLASH_COMMANDS["/acb"] = l.onSlash
   l.sv = ZO_SavedVars:NewAccountWide(SV_NAME, SV_VERSION, nil, defaults)
   migrate(l.sv)
   createContainer()
@@ -1521,4 +1530,3 @@ local function onLoaded(_, name)
 end
 
 EVENT_MANAGER:RegisterForEvent(NAME, EVENT_ADD_ON_LOADED, onLoaded)
-SLASH_COMMANDS["/acb"] = l.onSlash

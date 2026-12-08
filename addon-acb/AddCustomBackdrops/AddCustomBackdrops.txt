@@ -5,7 +5,7 @@
 ## APIVersion: 101051 101052
 ## AddOnVersion: @@ADDON_VERSION_NO@@
 ## DependsOn: LibAddonMenu-2.0>=43
-## SavedVariables: ACBSV
+## SavedVariables: AddCustomBackdrops_SV
 
 ACB.lua
 i18n/en.lua

@@ -1,3 +1,9 @@
+1.0.2
+
+### Changes
+- SavedVariables renamed from `ACBSV` to `AddCustomBackdrops_SV` (esoui.com review: too short). Your blocks are migrated automatically from the old table.
+- The chat link callbacks and the `/acb` slash command are now registered from `EVENT_ADD_ON_LOADED` (esoui.com review best practice). No behavior change.
+
 1.0.1
 
 ### Translations

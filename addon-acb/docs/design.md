@@ -18,7 +18,7 @@
    （颜色、透明度）顺序不限。点击弹出对应编辑控件，所见即所得：颜色用 LAM 颜色编辑器 / `COLOR_PICKER:Show`，
    **关闭取色器时生效**（确认应用、取消回滚；S3 实测拖动不回调，owner 决定不需要实时）；透明度用 LAM slider
    （滑条是否即时回调待 P4 确认）。
-4. **保存。** 账号共享（`ACBSV`，`ZO_SavedVars:NewAccountWide`）。每个色块保存：宽高 + 水平/垂直
+4. **保存。** 账号共享（`AddCustomBackdrops_SV`，1.0.2 前叫 `ACBSV`，esoui 审核要求全名；跨服共享是有意的；`ZO_SavedVars:NewAccountWide`）。每个色块保存：宽高 + 水平/垂直
    各按离哪条边/角最近选参考点（LEFT/RIGHT/CENTER，TOP/BOTTOM/CENTER）+ 偏移，单位 UI 像素
    （随 UI 缩放，与原生窗口的锚定方式一致，改分辨率后与原生 UI 一起走）。拖动/缩放结束、编辑
    回调时保存，不按帧写。
@@ -241,7 +241,11 @@ S5 首跑（owner）：`S5 armed` 有输出，enter/exit 全无——色块已�
   - [ ] esoui 页面文字：Description 用 `docs/esoui_description.txt`（BBCode；esoui 无 `[hr]`/`[table]`），
     Changelog 用仓库 `changelog`——**本机 curl 被 Cloudflare 挑战页拦下（`gradle updateChangelog` 无效且报成功）**，需在网页表单粘贴。
   - [x] esoui 描述已起草（功能、用法、命令、说明、致谢：ADR/CraftStore 的衬底想法、LAM、ZOS 贴图；AI 使用声明）。
-  - [ ] 发布前游戏内最后一轮：删除 `ACBSV` 冷启动 → add / list / edit / delete → `/reloadui` 保留；设置面板说明为中文（HOW TO USE 修复后）。
+  - [ ] 发布前游戏内最后一轮：删除 `SavedVariables/AddCustomBackdrops.lua` 冷启动 → add / list / edit / delete → `/reloadui` 保留；设置面板说明为中文（HOW TO USE 修复后）。
+  - **v1.0.2（2026-12-07）**：esoui 管理员自动审核报告（Baertram）：① SV 名 `ACBSV` 太短 → 改 `AddCustomBackdrops_SV` +
+    一次性迁移（老表若仍由引擎从同一文件加载则拷贝色块——**INFERRED，待游戏内验证**：升级后色块还在即可）；
+    ② 链接回调与 `/acb` 改在 `EVENT_ADD_ON_LOADED` 内注册；③ 跨服共享保持（布局与服务器无关，有意）。
+    场景：迁移、"不在文件顶层注册"静态检查、清单 SV 名（对上一版 3 条失败）；43/43，LuaLS 0。
   - **v1.0.1（2025-12-06）**：owner 决定其余六种语言自己补齐：de/es/fr/ja/pt/ru 全量翻译（AI 起草，changelog 与 esoui 描述已注明"machine-assisted，欢迎指正"）。
     场景新增"语言包要么为空要么完整"：键集与代码一致、格式占位符一致、运行时逐条能解析（42/42，LuaLS 0）。
 - **P5 打磨**：i18n（zh 全量）、游戏内观感一次性批量验证、changelog、esoui 描述（AI 使用声明）、发布。

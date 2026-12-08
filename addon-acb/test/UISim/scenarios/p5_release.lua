@@ -173,6 +173,13 @@ H.test("no global leakage: ACB is the only top-level assignment; the addon's glo
     if name then leaks[#leaks + 1] = name end
   end
   H.expect.eq(#leaks, 0, "top-level global assignments: " .. table.concat(leaks, ", "))
+  -- esoui review best practices: callbacks and slash commands are registered from EVENT_ADD_ON_LOADED,
+  -- never at file scope (a column-0 call is file scope; ours sit inside onLoaded, indented)
+  local early = {}
+  for line in src:gmatch("[^\n]*\n?") do
+    if line:match("^LINK_HANDLER:RegisterCallback%(") or line:match("^SLASH_COMMANDS%[") then early[#early + 1] = line end
+  end
+  H.expect.eq(#early, 0, "registered at file scope: " .. table.concat(early, " | "))
   local before = {}
   H.reset()
   for k in pairs(_G) do before[k] = true end
@@ -187,7 +194,7 @@ H.test("manifest and changelog shape (esoui.com compliance)", function()
   H.expect.truthy(manifest:find("## Version: @@ADDON_VERSION@@"), "version placeholder")
   H.expect.truthy(manifest:find("## AddOnVersion: @@ADDON_VERSION_NO@@"), "integer AddOnVersion")
   H.expect.truthy(manifest:find("## DependsOn: LibAddonMenu%-2%.0>=%d+"), "DependsOn uses >= with the library's AddOnVersion")
-  H.expect.truthy(manifest:find("## SavedVariables: ACBSV"), "SavedVariables declared")
+  H.expect.truthy(manifest:find("## SavedVariables: AddCustomBackdrops_SV"), "SavedVariables declared: full addon name + _SV (esoui review)")
   H.expect.truthy(manifest:find("## APIVersion: 101051 101052"), "API versions for live + pts")
   -- load order in the manifest = ACB.lua, en, then the client language
   local order = {}
