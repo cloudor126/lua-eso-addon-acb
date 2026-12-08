@@ -310,3 +310,29 @@ H.test("SavedVariables renamed ACBSV -> AddCustomBackdrops_SV (esoui review): th
   H.reset()
   H.expect.eq(#H.sv().blocks, 0, "no legacy table: a fresh start (no phantom blocks)")
 end)
+
+H.test("legacy import is fingerprinted: a foreign ACBSV, a malformed entry, a duplicate id are skipped; only our exact block structure is imported", function()
+  local good = { id = 1, w = 10, h = 10, hRef = CENTER, vRef = CENTER, hOff = 0, vOff = 0, r = 1, g = 0, b = 0, a = 1 }
+  rawset(_G, "ACBSV", { blocks = { good } }) -- the same key by coincidence, but not our entries
+  H.reset()
+  H.expect.eq(#H.sv().blocks, 1, "one valid entry")
+  rawset(_G, "ACBSV", { something = true }) -- a foreign addon's table of the same name
+  H.reset()
+  H.expect.eq(#H.sv().blocks, 0, "no blocks key: nothing imported")
+  rawset(_G, "ACBSV", { blocks = { { foo = 1 }, "text", 42 } })
+  H.reset()
+  H.expect.eq(#H.sv().blocks, 0, "nothing that looks like a block: nothing imported")
+  rawset(_G, "ACBSV", { blocks = { { id = 1, w = 10, h = 10, hRef = "LEFT", vRef = CENTER, hOff = 0, vOff = 0, r = 1, g = 0, b = 0, a = 1 } } })
+  H.reset()
+  H.expect.eq(#H.sv().blocks, 0, "a reference that is not one of our anchor constants: skipped")
+  rawset(_G, "ACBSV", { blocks = { { id = 1, w = 10, h = 10, hRef = CENTER, vRef = CENTER, hOff = 0, vOff = 0, r = 2, g = 0, b = 0, a = 1 } } })
+  H.reset()
+  H.expect.eq(#H.sv().blocks, 0, "a color outside 0..1: skipped")
+  local bad = { id = 2, w = 10 } -- truncated entry
+  local dup = { id = 1, w = 20, h = 20, hRef = CENTER, vRef = CENTER, hOff = 0, vOff = 0, r = 0, g = 1, b = 0, a = 1 }
+  rawset(_G, "ACBSV", { blocks = { good, bad, dup } })
+  H.reset()
+  H.expect.eq(#H.sv().blocks, 1, "the good one only: the truncated entry and the duplicate id are skipped")
+  H.expect.eq(H.sv().blocks[1].w, 10, "the first occurrence wins")
+  rawset(_G, "ACBSV", nil)
+end)

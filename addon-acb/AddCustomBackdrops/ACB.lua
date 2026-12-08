@@ -107,6 +107,20 @@ l.newBlock = function()
   return { id = n + 1, w = 300, h = 200, hRef = CENTER, vRef = CENTER, hOff = 0, vOff = 0, r = 0.12, g = 0.12, b = 0.12, a = 0.8 }
 end
 
+---Is this one of OUR blocks? Every field of acb.block, right type, in range: the fingerprint used
+---before importing a legacy table (owner: import only what is really ours) - a foreign addon's
+---global of the same name, or a hand-edited file, fails here instead of erroring in applyBlock.
+---@type fun(b: any): boolean
+l.validBlock = function(b)
+  if type(b) ~= "table" then return false end
+  local function num(v, lo, hi) return type(v) == "number" and v == v and v >= lo and v <= hi end
+  if not (num(b.id, 1, 1e9) and math.floor(b.id) == b.id) then return false end
+  if not (num(b.w, 1, 100000) and num(b.h, 1, 100000) and num(b.hOff, -100000, 100000) and num(b.vOff, -100000, 100000)) then return false end
+  if not (b.hRef == LEFT or b.hRef == RIGHT or b.hRef == CENTER) then return false end
+  if not (b.vRef == TOP or b.vRef == BOTTOM or b.vRef == CENTER) then return false end
+  return num(b.r, 0, 1) and num(b.g, 0, 1) and num(b.b, 0, 1) and num(b.a, 0, 1)
+end
+
 ---@type fun(id: number): acb.block?, number?
 l.findBlock = function(id)
   for i, b in ipairs(l.blocks()) do
@@ -1496,10 +1510,18 @@ end
 local function migrate(sv)
   -- version 1: initial layout. The SavedVariables NAME changed in 1.0.2 (esoui review: ACBSV was too
   -- short): the engine loads the old table from the same file if it still defines it (INFERRED, not
-  -- verified in game) - copy its blocks once, when the new table is still empty.
+  -- verified in game) - copy its blocks once, when the new table is still empty. Only entries that
+  -- pass validBlock (our exact structure) are imported, ids kept unique: a foreign addon's table of
+  -- the same name, or a hand-edited entry, is skipped rather than erroring in applyBlock (owner).
   local legacy = rawget(_G, SV_NAME_LEGACY)
-  if type(legacy) == "table" and type(legacy.blocks) == "table" and #sv.blocks == 0 and #legacy.blocks > 0 then
-    for i, b in ipairs(legacy.blocks) do sv.blocks[i] = b end
+  if type(legacy) == "table" and type(legacy.blocks) == "table" and #sv.blocks == 0 then
+    local seen = {}
+    for _, b in ipairs(legacy.blocks) do
+      if l.validBlock(b) and not seen[b.id] then
+        seen[b.id] = true
+        sv.blocks[#sv.blocks + 1] = b
+      end
+    end
   end
 end
 
